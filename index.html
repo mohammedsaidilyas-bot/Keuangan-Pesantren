@@ -1926,8 +1926,17 @@ async function bukaLaporanKeuanganPDF(){
         (pnorm.includes("oktober") && sumber.includes("okt")) ||
         (pnorm.includes("september") && sumber.includes("sep"));
     };
-    const expSPP=semuaExp.filter(t=>normPeriode(t.sumber ?? t.Sumber)==="spp" && cocokPeriodeSPP(t));
-    const expKas=semuaExp.filter(t=>normPeriode(t.sumber ?? t.Sumber)==="kas");
+    // Klasifikasi sumber dibuat toleran terhadap variasi catatan Sheet
+    // (SPP, Dana SPP, SPP November, dll), lalu filter periode secara konsisten.
+    const sumberNorm = t => normPeriode(t.sumber ?? t.Sumber ?? t.sumberDana ?? t.sumber_dana);
+    const jenisNorm = t => normPeriode(t.jenis ?? t.Jenis ?? t.tipe ?? t.type);
+    const isSPP = t => {
+      const s=sumberNorm(t);
+      return s==="spp" || s.startsWith("spp ") || s.includes("dana spp");
+    };
+    const isKas = t => sumberNorm(t)==="kas" || sumberNorm(t).startsWith("kas ");
+    const expSPP=semuaExp.filter(t=>jenisNorm(t)==="pengeluaran" && isSPP(t) && cocokPeriodeSPP(t));
+    const expKas=semuaExp.filter(t=>jenisNorm(t)==="pengeluaran" && isKas(t) && cocokPeriodeSPP(t));
     // Ringkasan laporan harus sama dengan kartu dashboard yang sudah menghitung
     // seluruh transaksi SPP dari sumber yang benar, bukan hanya daftar transaksi terbaru.
     const totalSPPCatatan = expSPP.reduce((n,t)=>n+Math.abs(Number(String(t.jumlah ?? t.Jumlah ?? 0).replace(/[^0-9,-]/g,"").replace(/,/g,"") || 0)),0);
@@ -1942,11 +1951,9 @@ async function bukaLaporanKeuanganPDF(){
     const angkaKartuDashboard = parseRupiah(document.getElementById("pengeluaranSPP")?.textContent);
     // Prioritas wajib: angka hasil pembacaan transaksi Sheets yang dihitung loadRingkasan().
     // Jangan pernah menimpa dengan getDashboardKeuangan yang masih mengembalikan Rp288.000.
-    const totalSPP = angkaVariabelDashboard > 0
-      ? angkaVariabelDashboard
-      : (angkaKartuDashboard > 0
-      ? angkaKartuDashboard
-      : totalSPPCatatan);
+    // Total laporan dihitung langsung dari semua rincian Sheet yang lolos filter
+    // periode aktif. Dengan demikian total dan rincian laporan selalu sama.
+    const totalSPP = totalSPPCatatan;
     const transfers=(tr&&tr.success&&Array.isArray(tr.transaksi))?tr.transaksi:[];
     const trPeriode=transfers.filter(t=>{const p=normalisasiPeriodeLaporan(t.periode??t.Priode??t.priode);return !p||p===pnorm;});
     const totalTransfer=trPeriode.reduce((n,t)=>n+Number(t.jumlah||0),0);
