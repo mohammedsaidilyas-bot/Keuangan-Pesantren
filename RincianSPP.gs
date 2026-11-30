@@ -48,8 +48,14 @@ function getRincianPengeluaranSPP(periodeDiminta) {
       if (!jenis.includes("pengeluaran")) continue;
       const sumberSPP=sumber==="spp" || sumber.indexOf("spp ")===0 || sumber.indexOf("dana spp")!==-1;
       if (!sumberSPP) continue;
-      let cocok=periode===target;
-      if (!cocok && tanggal instanceof Date && !isNaN(tanggal)) cocok=bulanTanggal(tanggal)===target;
+      // Jika kolom periode terisi, periode tersebut menjadi acuan utama.
+      // Bulan tanggal hanya digunakan bila kolom periode kosong.
+      let cocok = false;
+      if (periode) {
+        cocok = periode === target;
+      } else if (tanggal instanceof Date && !isNaN(tanggal)) {
+        cocok = bulanTanggal(tanggal) === target;
+      }
       if (!cocok) continue;
       hasil.push({
         tanggal: tanggal,
