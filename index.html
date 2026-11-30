@@ -1856,18 +1856,24 @@ function renderLaporanPengeluaran(){
     try{
       const response=await fetch(API_URL+"?action=getPengeluaranTerbaru&_="+Date.now(),{cache:"no-store"});
       const data=await response.json();
-      const tx=data.transaksi||[];
+      const txAll=data.transaksi||[];
+      const active=String(window.dashboardKeuangan?.periode||document.getElementById("periode")?.textContent||"").trim();
+      const monthMap={"januari":0,"jan":0,"februari":1,"feb":1,"maret":2,"mar":2,"april":3,"apr":3,"mei":4,"may":4,"juni":5,"jun":5,"juli":6,"jul":6,"agustus":7,"agu":7,"aug":7,"september":8,"sep":8,"oktober":9,"okt":9,"oct":9,"november":10,"nov":10,"desember":11,"des":11,"dec":11};
+      const activeWords=active.toLowerCase().split(/\s+/);const activeMonth=monthMap[activeWords[0]];const activeYear=Number(activeWords[1])||new Date().getFullYear();
+      const tx=txAll.filter(t=>{
+        const raw=String(t.tanggal||t.Tanggal||"").trim();let d=null;
+        const m=raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)d=new Date(Number(m[3]),Number(m[2])-1,Number(m[1]));
+        else {const q=new Date(raw);if(!isNaN(q.getTime()))d=q;}
+        if(d)return d.getMonth()===activeMonth&&d.getFullYear()===activeYear;
+        const p=String(t.periode||t.Priode||t.priode||"").toLowerCase();return p.includes(active.toLowerCase());
+      });
       const recent=tx.slice(0,4);
       const renderRow=t=>'<div class="expense-item"><div class="expense-main"><div class="expense-name">'+(t.keterangan||"Pengeluaran")+'</div><div class="expense-meta">'+(t.tanggal||"-")+' • '+(t.sumber||"-")+'</div></div><div class="expense-amount">-'+rupiah(t.jumlah)+'</div></div>';
-      if(list) list.innerHTML=recent.length?recent.map(renderRow).join(""):'<div class="empty-state">Belum ada transaksi.</div>';
-      const groups={}; tx.forEach(t=>{const k=t.keterangan||"Lain-lain";groups[k]=(groups[k]||0)+Number(t.jumlah||0);});
-      const entries=Object.entries(groups).sort((a,b)=>b[1]-a[1]).slice(0,4); const max=entries.length?entries[0][1]:0;
-      if(bars) bars.innerHTML=entries.length?entries.map(([name,val])=>'<div class="expense-bar-row"><div class="bar-label" title="'+name+'">'+name+'</div><div class="expense-bar-track"><div class="expense-bar-fill" style="width:'+(max?Math.max(5,val/max*100):0)+'%"></div></div><div class="expense-bar-value">'+rupiah(val)+'</div></div>').join(""):'<div class="empty-state">Belum ada data.</div>';
-    }catch(e){
-      if(list) list.innerHTML='<div class="empty-state">Pengeluaran belum dapat dimuat.</div>';
-      if(bars) bars.innerHTML='<div class="empty-state">Rekap belum dapat dimuat.</div>';
-      console.error(e);
-    }
+      if(list) list.innerHTML=recent.length?recent.map(renderRow).join(""):'<div class="empty-state">Belum ada transaksi pada periode '+active+'.</div>';
+      const groups={};tx.forEach(t=>{const k=t.keterangan||"Lain-lain";groups[k]=(groups[k]||0)+Number(t.jumlah||0);});
+      const entries=Object.entries(groups).sort((a,b)=>b[1]-a[1]).slice(0,4);const max=entries.length?entries[0][1]:0;
+      if(bars)bars.innerHTML=entries.length?entries.map(([name,val])=>'<div class="expense-bar-row"><div class="bar-label" title="'+name+'">'+name+'</div><div class="expense-bar-track"><div class="expense-bar-fill" style="width:'+(max?Math.max(5,val/max*100):0)+'%"></div></div><div class="expense-bar-value">'+rupiah(val)+'</div></div>').join(""):'<div class="empty-state">Belum ada data pada periode '+active+'.</div>';
+    }catch(e){if(list)list.innerHTML='<div class="empty-state">Pengeluaran belum dapat dimuat.</div>';if(bars)bars.innerHTML='<div class="empty-state">Rekap belum dapat dimuat.</div>';console.error(e);}
   }
 
   async function muatUlangData(){
