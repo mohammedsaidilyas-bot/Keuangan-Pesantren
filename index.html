@@ -874,51 +874,20 @@
       );
       const sppMasuk = money(window.dashboardKeuangan?.sppMasuk || 0);
 
-      const [ringResponse, txResponse] = await Promise.all([
-        fetch(API_URL + "?action=getRingkasanKeuangan&_=" + Date.now(), { cache: "no-store" }),
-        fetch(API_URL + "?action=getPengeluaranTerbaru&_=" + Date.now(), { cache: "no-store" })
-      ]);
+      // Baca seluruh rincian SPP untuk periode aktif dari endpoint khusus.
+      const ringResponse = await fetch(API_URL + "?action=getRingkasanKeuangan&_=" + Date.now(), { cache: "no-store" });
       if (!ringResponse.ok) throw new Error("Ringkasan HTTP " + ringResponse.status);
-      if (!txResponse.ok) throw new Error("Transaksi HTTP " + txResponse.status);
       const ringData = await ringResponse.json();
-      const txData = await txResponse.json();
       const ring = unwrap(ringData);
-
-      // Ringkasan agregat adalah sumber utama karena membaca seluruh sheet.
       let totalBackend = null;
-      const aggregate = val(ring, [
-        "pengeluaranSPP", "totalPengeluaranSPP", "totalPengeluaranSpp",
-        "pengeluaranSpp", "pengeluaran_spp", "total_pengeluaran_spp"
-      ]);
+      const aggregate = val(ring, ["pengeluaranSPP", "totalPengeluaranSPP", "totalPengeluaranSpp", "pengeluaranSpp", "pengeluaran_spp", "total_pengeluaran_spp"]);
       if (aggregate !== undefined && Number.isFinite(money(aggregate))) totalBackend = money(aggregate);
-
-      // Fallback: jumlahkan transaksi yang benar-benar dikembalikan Apps Script.
-      // Cocokkan variasi kolom (Jenis/jenis, Sumber/sumber, Jumlah/jumlah) dan
-      // sumber seperti "SPP Oktober", bukan hanya nilai persis "SPP".
-      let transaksi = [];
-      const cariArray = (obj, depth = 0) => {
-        if (!obj || typeof obj !== "object" || depth > 4) return [];
-        if (Array.isArray(obj)) {
-          if (obj.some(x => x && typeof x === "object" && val(x, ["jenis", "Jenis", "tipe", "type"]) !== undefined)) return obj;
-          for (const x of obj) { const found = cariArray(x, depth + 1); if (found.length) return found; }
-        } else {
-          for (const x of Object.values(obj)) { const found = cariArray(x, depth + 1); if (found.length) return found; }
-        }
-        return [];
-      };
-      transaksi = cariArray(txData);
-      const cocokPeriodeSPP = t => {
-        const p = norm(val(t, ["periode", "Priode", "priode", "Periode SPP"]));
-        const sumber = norm(val(t, ["sumber", "Sumber", "sumberDana", "sumber_dana"]));
-        return Boolean(periodeAktif && (p === periodeAktif || p.includes(periodeAktif) || sumber.includes("spp " + periodeAktif) || sumber.includes("dana spp " + periodeAktif)));
-      };
-      const transaksiSPPPeriode = transaksi
-        .filter(t => norm(val(t, ["jenis", "Jenis", "tipe", "type"])) === "pengeluaran")
-        .filter(t => { const sumber=norm(val(t, ["sumber","Sumber","sumberDana","sumber_dana"])); return sumber==="spp" || sumber.startsWith("spp ") || sumber.includes("dana spp"); })
-        .filter(cocokPeriodeSPP);
-      const pengeluaranSPPTransaksi = transaksiSPPPeriode.reduce((sum,t)=>sum+money(val(t,["jumlah","Jumlah","nominal","Nominal","total","Total"])),0);
-      const pengeluaranSPP = pengeluaranSPPTransaksi;
-
+      const detailResponse = await fetch(API_URL + "?action=getRincianPengeluaranSPP&periode=" + encodeURIComponent(window.dashboardKeuangan?.periode || "") + "&_=" + Date.now(), { cache: "no-store" });
+      if (!detailResponse.ok) throw new Error("Rincian SPP HTTP " + detailResponse.status);
+      const detailData = await detailResponse.json();
+      if (!detailData.success || !Array.isArray(detailData.transaksi)) throw new Error(detailData.message || "Rincian periode aktif tidak valid");
+      const transaksi = detailData.transaksi;
+      const pengeluaranSPP = Math.abs(Number(detailData.total || transaksi.reduce((sum,t)=>sum+money(val(t,["jumlah","Jumlah","nominal","Nominal"])),0)));
       let sisaBackend = null;
       const sisa = val(ring, ["sisaSPP", "saldoSPP", "sisa_spp", "saldo_spp"]);
       if (sisa !== undefined && Number.isFinite(money(sisa))) sisaBackend = money(sisa);
