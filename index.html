@@ -1905,9 +1905,10 @@ async function bukaLaporanKeuanganPDF(){
       fetch(API_URL+"?action=getStatusPembayaran&_="+Date.now(),{cache:"no-store"}),
       fetch(API_URL+"?action=getPengeluaranTerbaru&_="+Date.now(),{cache:"no-store"}),
       fetch(API_URL+"?action=getKasPondok&_="+Date.now(),{cache:"no-store"}),
-      fetch(API_URL+"?action=getTransferSPP&_="+Date.now(),{cache:"no-store"})
+      fetch(API_URL+"?action=getTransferSPP&_="+Date.now(),{cache:"no-store"}),
+      fetch(API_URL+"?action=getRincianPengeluaranSPP&periode="+encodeURIComponent((window.dashboardKeuangan&&window.dashboardKeuangan.periode)||"November")+"&_="+Date.now(),{cache:"no-store"})
     ]);
-    const dash=await hasil[0].json(), stat=await hasil[1].json(), exp=await hasil[2].json(), kas=await hasil[3].json(), tr=await hasil[4].json();
+    const dash=await hasil[0].json(), stat=await hasil[1].json(), exp=await hasil[2].json(), kas=await hasil[3].json(), tr=await hasil[4].json(), expSPPDetail=await hasil[5].json();
     if(!dash.success) throw new Error(dash.message||"Gagal mengambil dashboard");
     const periode=String(dash.periode||stat.periode||"-"), pnorm=normalisasiPeriodeLaporan(periode);
     const santri=(stat.data||[]).filter(s=>["nis","nama","kelas"].some(k=>String(s[k]||"").trim()&&String(s[k]||"").trim()!=="-"));
@@ -1935,7 +1936,9 @@ async function bukaLaporanKeuanganPDF(){
       return s==="spp" || s.startsWith("spp ") || s.includes("dana spp");
     };
     const isKas = t => sumberNorm(t)==="kas" || sumberNorm(t).startsWith("kas ");
-    const expSPP=semuaExp.filter(t=>jenisNorm(t)==="pengeluaran" && isSPP(t) && cocokPeriodeSPP(t));
+    // Rincian SPP menggunakan endpoint khusus yang sudah diuji (data lengkap, bukan daftar terbaru terbatas).
+    const rincianSPP=(expSPPDetail&&expSPPDetail.success&&Array.isArray(expSPPDetail.transaksi))?expSPPDetail.transaksi:[];
+    const expSPP=rincianSPP.filter(t=>jenisNorm(t)==="pengeluaran" && isSPP(t));
     const expKas=semuaExp.filter(t=>jenisNorm(t)==="pengeluaran" && isKas(t) && cocokPeriodeSPP(t));
     // Ringkasan laporan harus sama dengan kartu dashboard yang sudah menghitung
     // seluruh transaksi SPP dari sumber yang benar, bukan hanya daftar transaksi terbaru.
