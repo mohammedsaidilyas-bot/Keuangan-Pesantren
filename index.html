@@ -907,49 +907,17 @@
         return [];
       };
       transaksi = cariArray(txData);
-      const pengeluaranSPPTransaksi = transaksi
+      const cocokPeriodeSPP = t => {
+        const p = norm(val(t, ["periode", "Priode", "priode", "Periode SPP"]));
+        const sumber = norm(val(t, ["sumber", "Sumber", "sumberDana", "sumber_dana"]));
+        return Boolean(periodeAktif && (p === periodeAktif || p.includes(periodeAktif) || sumber.includes("spp " + periodeAktif) || sumber.includes("dana spp " + periodeAktif)));
+      };
+      const transaksiSPPPeriode = transaksi
         .filter(t => norm(val(t, ["jenis", "Jenis", "tipe", "type"])) === "pengeluaran")
-        .filter(t => {
-          const sumber = norm(val(t, ["sumber", "Sumber", "sumberDana", "sumber_dana"]));
-          return sumber === "spp" || sumber.startsWith("spp ") || sumber.includes("dana spp");
-        })
-        .filter(t => {
-          const p = norm(val(t, ["periode", "Priode", "priode", "Periode SPP"]));
-          const sumber = norm(val(t, ["sumber", "Sumber", "sumberDana", "sumber_dana"]));
-          // Periode dapat tersimpan di kolom Priode atau menyatu dengan Sumber (mis. "SPP Oktober").
-          // Jangan buang transaksi SPP hanya karena format/perbedaan penulisan periodenya.
-          if (!periodeAktif) return true;
-          const periodeCocok = p && (p.includes(periodeAktif) || periodeAktif.includes(p));
-          const sumberCocok = sumber.includes(periodeAktif) ||
-            (periodeAktif.includes("oktober") && sumber.includes("okt")) ||
-            (periodeAktif.includes("september") && sumber.includes("sep"));
-          return !p && !sumberCocok ? true : Boolean(periodeCocok || sumberCocok);
-        })
-        .reduce((sum, t) => sum + money(val(t, ["jumlah", "Jumlah", "nominal", "Nominal", "total", "Total"])), 0);
-
-      // Utamakan penjumlahan transaksi rinci dari sheet keuangan. Agregat
-      // lama getRingkasanKeuangan bisa tidak sinkron (contoh: Rp288.000
-      // padahal baris SPP Oktober pada sheet berjumlah Rp669.000).
-      // Gunakan agregat hanya jika endpoint transaksi tidak menyediakan
-      // satu pun transaksi SPP untuk periode aktif.
-      const adaTransaksiSPP = transaksi.some(t =>
-        norm(val(t, ["jenis", "Jenis", "tipe", "type"])) === "pengeluaran" &&
-        (() => {
-          const sumber = norm(val(t, ["sumber", "Sumber", "sumberDana", "sumber_dana"]));
-          return sumber === "spp" || sumber.startsWith("spp ") || sumber.includes("dana spp");
-        })() &&
-        (() => {
-          const p = norm(val(t, ["periode", "Priode", "priode", "Periode SPP"]));
-          const sumber = norm(val(t, ["sumber", "Sumber", "sumberDana", "sumber_dana"]));
-          if (!periodeAktif) return true;
-          return !p || p.includes(periodeAktif) || periodeAktif.includes(p) ||
-            sumber.includes(periodeAktif) ||
-            (periodeAktif.includes("oktober") && sumber.includes("okt")) ||
-            (periodeAktif.includes("september") && sumber.includes("sep"));
-        })()
-      );
-      const pengeluaranSPP = adaTransaksiSPP ? pengeluaranSPPTransaksi :
-        (totalBackend !== null ? totalBackend : pengeluaranSPPTransaksi);
+        .filter(t => { const sumber=norm(val(t, ["sumber","Sumber","sumberDana","sumber_dana"])); return sumber==="spp" || sumber.startsWith("spp ") || sumber.includes("dana spp"); })
+        .filter(cocokPeriodeSPP);
+      const pengeluaranSPPTransaksi = transaksiSPPPeriode.reduce((sum,t)=>sum+money(val(t,["jumlah","Jumlah","nominal","Nominal","total","Total"])),0);
+      const pengeluaranSPP = pengeluaranSPPTransaksi;
 
       let sisaBackend = null;
       const sisa = val(ring, ["sisaSPP", "saldoSPP", "sisa_spp", "saldo_spp"]);
