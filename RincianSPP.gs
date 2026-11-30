@@ -46,10 +46,10 @@ function getRincianPengeluaranSPP(periodeDiminta) {
       const sumber=cSumber>=0?norm(row[cSumber]):"";
       const periode=cPeriode>=0?norm(row[cPeriode]):"";
       const tanggal=cTanggal>=0?row[cTanggal]:"";
-      const jenisPengeluaran=jenis.includes("pengeluaran") || jenis.includes("keluar") || jenis.includes("expense");
-      const sumberSPP=sumber==="spp" || sumber.indexOf("spp")!==-1 || sumber.indexOf("dana")!==-1 && sumber.indexOf("spp")!==-1;
-      // Ambil transaksi SPP dari sumber, dengan toleransi variasi label jenis/sumber.
-      if (!sumberSPP || (jenis && !jenisPengeluaran)) continue;
+      const sumberSPP=sumber==="spp" || sumber.indexOf("spp")!==-1;
+      // Sumber SPP menjadi penentu utama. Jangan gugurkan baris hanya karena
+      // kolom jenis memakai label lain (belanja, biaya, keluar, dsb).
+      if (!sumberSPP) continue;
       if (!cocokBulan(periode, tanggal)) continue;
       hasil.push({
         tanggal: tanggal,
