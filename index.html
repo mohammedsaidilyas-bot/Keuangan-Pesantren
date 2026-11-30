@@ -1938,7 +1938,7 @@ async function bukaLaporanKeuanganPDF(){
     const isKas = t => sumberNorm(t)==="kas" || sumberNorm(t).startsWith("kas ");
     // Rincian SPP menggunakan endpoint khusus yang sudah diuji (data lengkap, bukan daftar terbaru terbatas).
     const rincianSPP=(expSPPDetail&&expSPPDetail.success&&Array.isArray(expSPPDetail.transaksi))?expSPPDetail.transaksi:[];
-    const expSPP=rincianSPP.filter(t=>jenisNorm(t)==="pengeluaran" && isSPP(t));
+    const expSPP=rincianSPP; // Endpoint khusus sudah memfilter pengeluaran SPP dan periode.
     const expKas=semuaExp.filter(t=>jenisNorm(t)==="pengeluaran" && isKas(t) && cocokPeriodeSPP(t));
     // Ringkasan laporan harus sama dengan kartu dashboard yang sudah menghitung
     // seluruh transaksi SPP dari sumber yang benar, bukan hanya daftar transaksi terbaru.
