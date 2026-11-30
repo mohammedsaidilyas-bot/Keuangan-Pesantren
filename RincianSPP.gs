@@ -37,6 +37,7 @@ function getRincianPengeluaranSPP(periodeDiminta) {
       return norm(x);
     }
     const target=norm(periodeDiminta);
+    function cocokBulan(periode, tanggal) { if (!target) return true; if (periode && (periode===target || periode.includes(target) || target.includes(periode))) return true; const bt=bulan.indexOf(target.split(/[\\s-]+/)[0]); if (bt>=0 && tanggal instanceof Date && !isNaN(tanggal)) return tanggal.getMonth()===bt; if (bt>=0 && periode) return periode.includes(bulan[bt]); return false; }
     const hasil=[];
 
     for (let i=1;i<data.length;i++) {
@@ -48,15 +49,7 @@ function getRincianPengeluaranSPP(periodeDiminta) {
       if (!jenis.includes("pengeluaran")) continue;
       const sumberSPP=sumber==="spp" || sumber.indexOf("spp ")===0 || sumber.indexOf("dana spp")!==-1;
       if (!sumberSPP) continue;
-      // Jika kolom periode terisi, periode tersebut menjadi acuan utama.
-      // Bulan tanggal hanya digunakan bila kolom periode kosong.
-      let cocok = false;
-      if (periode) {
-        cocok = periode === target;
-      } else if (tanggal instanceof Date && !isNaN(tanggal)) {
-        cocok = bulanTanggal(tanggal) === target;
-      }
-      if (!cocok) continue;
+      if (!cocokBulan(periode, tanggal)) continue;
       hasil.push({
         tanggal: tanggal,
         keterangan: cKet>=0?row[cKet]:"",
