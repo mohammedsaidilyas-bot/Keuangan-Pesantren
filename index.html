@@ -1512,7 +1512,7 @@ function renderDaftarSantri(){
 async function bukaPengeluaranTerbaru() {
   try {
     const response = await fetch(
-      API_URL + "?action=getPengeluaranTerbaru"
+      API_URL + "?action=getSemuaPengeluaranLaporan&_=" + Date.now()
     );
 
     const data = await response.json();
