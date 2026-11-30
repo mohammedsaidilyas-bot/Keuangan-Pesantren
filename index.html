@@ -1758,11 +1758,19 @@ async function bukaLaporanPengeluaran(){
     const allData=await rAll.json(), sppData=await rSPP.json();
     if(!allData.success) throw new Error(allData.message||"Gagal mengambil pengeluaran");
     let transaksi=Array.isArray(allData.transaksi)?allData.transaksi:[];
-    // Rincian SPP mengambil seluruh baris Sheet, tanpa batas daftar terbaru.
+    // Jangan membuang data SPP dari endpoint laporan utama. Gabungkan sumber
+    // helper dan endpoint utama, lalu hilangkan duplikasi transaksi identik.
     if(sppData.success && Array.isArray(sppData.transaksi)){
-      transaksi=transaksi.filter(t=>!String(t.sumber||t.Sumber||"").toUpperCase().includes("SPP"))
-        .concat(sppData.transaksi.map(t=>({...t,sumber:"SPP"})));
+      transaksi=transaksi.concat(sppData.transaksi.map(t=>({...t,sumber:"SPP"})));
     }
+    const kunciTransaksi=t=>[
+      String(t.tanggal||t.Tanggal||"").trim(),
+      String(t.keterangan||t.Keterangan||"").trim().toLowerCase(),
+      String(t.catatan||t.Catatan||"").trim().toLowerCase(),
+      Number(t.jumlah||t.Jumlah||0)
+    ].join("|");
+    const seenLaporan=new Set();
+    transaksi=transaksi.filter(t=>{const k=kunciTransaksi(t);if(seenLaporan.has(k))return false;seenLaporan.add(k);return true;});
     window.dataLaporanPengeluaran=transaksi;
     document.getElementById("laporanPengeluaranLoading").style.display="none";
     document.getElementById("laporanPengeluaranIsi").style.display="block";
