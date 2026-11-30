@@ -1760,7 +1760,7 @@ async function bukaLaporanPengeluaran(){
     let transaksi=Array.isArray(allData.transaksi)?allData.transaksi:[];
     // Rincian SPP mengambil seluruh baris Sheet, tanpa batas daftar terbaru.
     if(sppData.success && Array.isArray(sppData.transaksi)){
-      transaksi=transaksi.filter(t=>String(t.sumber||t.Sumber||"").toUpperCase()!=="SPP")
+      transaksi=transaksi.filter(t=>!String(t.sumber||t.Sumber||"").toUpperCase().includes("SPP"))
         .concat(sppData.transaksi.map(t=>({...t,sumber:"SPP"})));
     }
     window.dataLaporanPengeluaran=transaksi;
