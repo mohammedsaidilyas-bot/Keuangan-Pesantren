@@ -837,106 +837,36 @@
   }
 
   async function loadRingkasan() {
-    const elPengeluaran = document.getElementById("pengeluaranSPP");
-    const elSisa = document.getElementById("sisaSPP");
-    const expenseBarValue = document.getElementById("expenseBarValue");
-    const incomeBarValue = document.getElementById("incomeBarValue");
-
-    // Ambil nilai tanpa bergantung pada huruf besar/kecil nama kolom dari Apps Script.
-    const val = (obj, names) => {
-      if (!obj || typeof obj !== "object") return undefined;
-      for (const name of names) {
-        if (obj[name] !== undefined && obj[name] !== null && obj[name] !== "") return obj[name];
-      }
-      const wanted = names.map(n => n.toLowerCase());
-      for (const [key, value] of Object.entries(obj)) {
-        if (wanted.includes(String(key).toLowerCase()) && value !== undefined && value !== null && value !== "") return value;
-      }
-      return undefined;
-    };
-    const norm = v => String(v ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
-    const money = v => {
-      if (typeof v === "number") return Math.abs(v);
-      const n = Number(String(v ?? "").replace(/[^0-9,-]/g, "").replace(/,/g, ""));
-      return Number.isFinite(n) ? Math.abs(n) : 0;
-    };
-    const unwrap = obj => {
-      if (!obj || typeof obj !== "object") return obj;
-      for (const key of ["data", "ringkasan", "hasil", "summary", "result"]) {
-        if (obj[key] && typeof obj[key] === "object") return { ...obj, ...obj[key] };
-      }
-      return obj;
-    };
-    try {
-      const periodeAktif = norm(
-        window.dashboardKeuangan?.periode ||
-        document.getElementById("periode")?.textContent || ""
-      );
-      const sppMasuk = money(window.dashboardKeuangan?.sppMasuk || 0);
-
-      // Baca seluruh rincian SPP untuk periode aktif dari endpoint khusus.
-      const ringResponse = await fetch(API_URL + "?action=getRingkasanKeuangan&_=" + Date.now(), { cache: "no-store" });
-      if (!ringResponse.ok) throw new Error("Ringkasan HTTP " + ringResponse.status);
-      const ringData = await ringResponse.json();
-      const ring = unwrap(ringData);
-      let totalBackend = null;
-      const aggregate = val(ring, ["pengeluaranSPP", "totalPengeluaranSPP", "totalPengeluaranSpp", "pengeluaranSpp", "pengeluaran_spp", "total_pengeluaran_spp"]);
-      if (aggregate !== undefined && Number.isFinite(money(aggregate))) totalBackend = money(aggregate);
-      const detailResponse = await fetch(API_URL + "?action=getRincianPengeluaranSPP&periode=" + encodeURIComponent(window.dashboardKeuangan?.periode || "") + "&_=" + Date.now(), { cache: "no-store" });
-      if (!detailResponse.ok) throw new Error("Rincian SPP HTTP " + detailResponse.status);
-      const detailData = await detailResponse.json();
-      if (!detailData.success || !Array.isArray(detailData.transaksi)) throw new Error(detailData.message || "Rincian periode aktif tidak valid");
-      // Filter rincian SPP berdasarkan TANGGAL transaksi pada bulan aktif dashboard.
-      // Kolom periode/billing SPP tidak boleh menyebabkan transaksi bulan lalu
-      // ikut tampil pada dashboard bulan kalender yang baru.
-      const monthMapDashboard={"januari":0,"jan":0,"februari":1,"feb":1,"maret":2,"mar":2,"april":3,"apr":3,"mei":4,"may":4,"juni":5,"jun":5,"juli":6,"jul":6,"agustus":7,"agu":7,"aug":7,"september":8,"sep":8,"oktober":9,"okt":9,"oct":9,"november":10,"nov":10,"desember":11,"des":11,"dec":11};
-      const wordsDashboard=periodeAktif.split(/\s+/); const monthDashboard=monthMapDashboard[wordsDashboard[0]]; const yearDashboard=Number(wordsDashboard[1])||new Date().getFullYear();
-      const dateDashboard=t=>{const v=val(t,["tanggal","Tanggal","date","Date"]);if(v instanceof Date&&!isNaN(v.getTime()))return new Date(v.getFullYear(),v.getMonth(),v.getDate());if(typeof v==="number"&&v>20000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+v*86400000);return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());}const raw=String(v||"").trim();let m=raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return new Date(Number(m[3]),Number(m[2])-1,Number(m[1]));m=raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));return null;};
-      const transaksi = detailData.transaksi.filter(t=>{const d=dateDashboard(t);if(d)return d.getMonth()===monthDashboard&&d.getFullYear()===yearDashboard;const p=norm(val(t,["periode","Priode","priode"]));return p===periodeAktif;});
-      const pengeluaranSPP = transaksi.reduce((sum,t)=>sum+money(val(t,["jumlah","Jumlah","nominal","Nominal"])),0);
-      let sisaBackend = null;
-      const sisa = val(ring, ["sisaSPP", "saldoSPP", "sisa_spp", "saldo_spp"]);
-      if (sisa !== undefined && Number.isFinite(money(sisa))) sisaBackend = money(sisa);
-
-      let transferSPP = 0;
-      try {
-        const trResponse = await fetch(API_URL + "?action=getTransferSPP&_=" + Date.now(), { cache: "no-store" });
-        const trData = await trResponse.json();
-        const transfers = cariArray(trData);
-        transferSPP = transfers
-          .filter(t => norm(val(t, ["jenis", "Jenis", "tipe", "type"])) === "transfer")
-          .filter(t => {
-            const p = norm(val(t, ["periode", "Priode", "priode"]));
-            return !p || !periodeAktif || p.includes(periodeAktif) || periodeAktif.includes(p);
-          })
-          .reduce((sum, t) => sum + money(val(t, ["jumlah", "Jumlah", "nominal", "Nominal"])), 0);
-      } catch (e) {
-        console.warn("Transfer SPP belum terbaca:", e);
-      }
-
-      // Hitung saldo dari angka transaksi yang sama dengan kartu pengeluaran,
-      // agar saldo tidak memakai agregat backend yang sudah tidak sinkron.
-      const sisaSPP = Math.max(0, sppMasuk - pengeluaranSPP - transferSPP);
-
-      window.pengeluaranSPPDashboard = pengeluaranSPP;
-      if (elPengeluaran) elPengeluaran.textContent = rupiah(pengeluaranSPP);
-      if (elSisa) elSisa.textContent = rupiah(sisaSPP);
-      if (expenseBarValue) expenseBarValue.textContent = rupiah(pengeluaranSPP);
-      if (incomeBarValue) incomeBarValue.textContent = rupiah(sppMasuk);
-      const expenseBar = document.getElementById("expenseBar");
-      const incomeBar = document.getElementById("incomeBar");
-      const maxBar = Math.max(sppMasuk, pengeluaranSPP, 1);
-      if (expenseBar) expenseBar.style.height = Math.max(8, Math.round(pengeluaranSPP / maxBar * 36)) + "px";
-      if (incomeBar) incomeBar.style.height = Math.max(8, Math.round(sppMasuk / maxBar * 36)) + "px";
-
-      console.log("Pengeluaran SPP dashboard:", {
-        sumber: totalBackend !== null ? "getRingkasanKeuangan" : "getPengeluaranTerbaru",
-        pengeluaranSPP, jumlahTransaksiTerbaca: transaksi.length, ringkasan: ringData
-      });
-    } catch (error) {
-      console.error("Gagal membaca pengeluaran SPP dari Google Sheets:", error);
-      if (elPengeluaran) elPengeluaran.textContent = "Gagal memuat";
-    }
+    const elPengeluaran=document.getElementById("pengeluaranSPP"), elSisa=document.getElementById("sisaSPP");
+    const expenseBarValue=document.getElementById("expenseBarValue"), incomeBarValue=document.getElementById("incomeBarValue");
+    // Reset angka terlebih dahulu: jangan biarkan nilai bulan sebelumnya terlihat saat data dimuat.
+    if(elPengeluaran) elPengeluaran.textContent=rupiah(0);
+    if(elSisa) elSisa.textContent=rupiah(0);
+    if(expenseBarValue) expenseBarValue.textContent=rupiah(0);
+    window.pengeluaranSPPDashboard=0;
+    const norm=v=>String(v??"").normalize("NFKC").toLowerCase().replace(/\\s+/g," ").trim();
+    const val=(o,n)=>{if(!o)return undefined;for(const k of n)if(o[k]!==undefined&&o[k]!==null&&o[k]!=="")return o[k];const wanted=n.map(x=>x.toLowerCase());for(const [k,v] of Object.entries(o))if(wanted.includes(k.toLowerCase())&&v!==undefined&&v!==null&&v!=="")return v;};
+    const money=v=>typeof v==="number"?Math.abs(v):Math.abs(Number(String(v??"").replace(/[^0-9]/g,""))||0);
+    const monthMap={"januari":0,"jan":0,"februari":1,"feb":1,"maret":2,"mar":2,"april":3,"apr":3,"mei":4,"may":4,"juni":5,"jun":5,"juli":6,"jul":6,"agustus":7,"agu":7,"aug":7,"september":8,"sep":8,"oktober":9,"okt":9,"oct":9,"november":10,"nov":10,"desember":11,"des":11,"dec":11};
+    const parseDate=t=>{let v=val(t,["tanggal","Tanggal","date","Date"]);if(v instanceof Date&&!isNaN(v))return v;if(typeof v==="number"&&v>20000&&v<80000){let d=new Date(Date.UTC(1899,11,30)+v*86400000);return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());}let raw=String(v||"").trim(),m=raw.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})$/);if(m)return new Date(+m[3],+m[2]-1,+m[1]);m=raw.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);if(m)return new Date(+m[1],+m[2]-1,+m[3]);return null;};
+    try{
+      const active=norm(window.dashboardKeuangan?.periode||document.getElementById("periode")?.textContent||"");
+      const words=active.split(/\\s+/), month=monthMap[words[0]], year=Number(words[1])||new Date().getFullYear();
+      if(month===undefined)throw new Error("Periode aktif tidak dikenali: "+active);
+      const resp=await fetch(API_URL+"?action=getRincianPengeluaranSPP&periode="+encodeURIComponent(window.dashboardKeuangan?.periode||active)+"&_="+Date.now(),{cache:"no-store"});
+      const data=await resp.json();if(!data.success||!Array.isArray(data.transaksi))throw new Error(data.message||"Data transaksi tidak valid");
+      // Periode dashboard ditentukan berdasarkan bulan kalender tanggal transaksi, bukan kolom periode lama.
+      const tx=data.transaksi.filter(t=>{const d=parseDate(t);return !!d&&d.getMonth()===month&&d.getFullYear()===year;});
+      const total=tx.reduce((n,t)=>n+money(val(t,["jumlah","Jumlah","nominal","Nominal"])),0);
+      const masuk=money(window.dashboardKeuangan?.sppMasuk||0);
+      let transfer=0;try{const tr=await fetch(API_URL+"?action=getTransferSPP&_="+Date.now(),{cache:"no-store"});const td=await tr.json();const arr=Array.isArray(td.transaksi)?td.transaksi:[];transfer=arr.filter(t=>norm(val(t,["jenis","Jenis"]))==="transfer"&&norm(val(t,["periode","Priode","priode"]))===active).reduce((n,t)=>n+money(val(t,["jumlah","Jumlah"])),0);}catch(e){console.warn("Transfer periode aktif gagal dibaca",e);}
+      const sisa=Math.max(0,masuk-total-transfer);window.pengeluaranSPPDashboard=total;
+      if(elPengeluaran)elPengeluaran.textContent=rupiah(total);if(elSisa)elSisa.textContent=rupiah(sisa);
+      if(expenseBarValue)expenseBarValue.textContent=rupiah(total);if(incomeBarValue)incomeBarValue.textContent=rupiah(masuk);
+      const eb=document.getElementById("expenseBar"),ib=document.getElementById("incomeBar"),max=Math.max(masuk,total,1);
+      if(eb)eb.style.height=Math.max(8,Math.round(total/max*36))+"px";if(ib)ib.style.height=Math.max(8,Math.round(masuk/max*36))+"px";
+      console.log("Ringkasan pengeluaran SPP periode aktif",active,{jumlah:total,count:tx.length});
+    }catch(e){console.error("Ringkasan SPP periode aktif:",e);if(elPengeluaran)elPengeluaran.textContent=rupiah(0);if(elSisa)elSisa.textContent=rupiah(0);if(expenseBarValue)expenseBarValue.textContent=rupiah(0);window.pengeluaranSPPDashboard=0;}
   }
 
 function bukaFormPengeluaran() {
