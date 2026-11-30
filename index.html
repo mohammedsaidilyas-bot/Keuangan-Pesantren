@@ -1908,8 +1908,14 @@ async function bukaLaporanKeuanganPDF(){
       fetch(API_URL+"?action=getTransferSPP&_="+Date.now(),{cache:"no-store"}),
       fetch(API_URL+"?action=getRincianPengeluaranSPP&periode="+encodeURIComponent((window.dashboardKeuangan&&window.dashboardKeuangan.periode)||"November")+"&_="+Date.now(),{cache:"no-store"})
     ]);
-    const dash=await hasil[0].json(), stat=await hasil[1].json(), exp=await hasil[2].json(), kas=await hasil[3].json(), tr=await hasil[4].json(), expSPPDetail=await hasil[5].json();
+    const dash=await hasil[0].json(), stat=await hasil[1].json(), exp=await hasil[2].json(), kas=await hasil[3].json(), tr=await hasil[4].json();
     if(!dash.success) throw new Error(dash.message||"Gagal mengambil dashboard");
+    // Ambil ulang rincian memakai periode yang benar-benar dikembalikan dashboard,
+    // bukan variabel periode lama yang mungkin tertinggal di browser.
+    const periodeLaporanAktif=String(dash.periode||stat.periode||"November");
+    const responseDetailSPP=await fetch(API_URL+"?action=getRincianPengeluaranSPP&periode="+encodeURIComponent(periodeLaporanAktif)+"&_="+Date.now(),{cache:"no-store"});
+    const expSPPDetail=await responseDetailSPP.json();
+    if(!expSPPDetail.success || !Array.isArray(expSPPDetail.transaksi)) throw new Error("Rincian pengeluaran SPP gagal dimuat: "+(expSPPDetail.message||"respons tidak valid"));
     const periode=String(dash.periode||stat.periode||"-"), pnorm=normalisasiPeriodeLaporan(periode);
     const santri=(stat.data||[]).filter(s=>["nis","nama","kelas"].some(k=>String(s[k]||"").trim()&&String(s[k]||"").trim()!=="-"));
     const total=santri.length, lunas=santri.filter(s=>String(s.status||"").toUpperCase()==="LUNAS").length, belum=Math.max(0,total-lunas);
