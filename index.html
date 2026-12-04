@@ -1612,22 +1612,19 @@ async function bukaLaporanPengeluaran(){
     <div id="laporanPengeluaranLoading" class="loading">Memuat laporan pengeluaran...</div><div id="laporanPengeluaranIsi" style="display:none"></div></div></div>`;
   document.body.appendChild(modal);
   try{
-    const endpoints=[
-      {url:"getSemuaPengeluaranLaporan",fallback:""},
-      {url:"getPengeluaranTerbaru",fallback:""},
-      {url:"getRincianPengeluaranSPP",fallback:"SPP"}
-    ];
-    const requests=await Promise.allSettled(endpoints.map(x=>fetch(API_URL+"?action="+x.url+"&_="+Date.now(),{cache:"no-store"}).then(r=>r.json())));
-    let raw=[];requests.forEach((x,i)=>{if(x.status!=="fulfilled"||!x.value||x.value.success===false)return;const d=x.value,arr=Array.isArray(d.transaksi)?d.transaksi:(Array.isArray(d.data)?d.data:[]);arr.forEach(t=>raw.push({row:t,sourceFallback:endpoints[i].fallback,endpoint:endpoints[i].url}));});
-    if(!raw.length){const why=requests.map((x,i)=>x.status==="rejected"?"sumber "+endpoints[i].url+": "+x.reason:(x.value&&x.value.message)||"sumber "+endpoints[i].url+" tidak mengembalikan transaksi").join("; ");throw new Error(why);}
+    // Gunakan satu sumber utama agar transaksi SPP tidak terduplikasi oleh endpoint rincian.
+    const fetchRows=async action=>{const res=await fetch(API_URL+"?action="+action+"&_="+Date.now(),{cache:"no-store"});const d=await res.json();if(!d||d.success===false)throw new Error(d?.message||action+" gagal");const arr=Array.isArray(d.transaksi)?d.transaksi:(Array.isArray(d.data)?d.data:[]);if(!arr.length)throw new Error(action+" tidak mengembalikan transaksi");return arr;};
+    let raw=[];let primaryError=null;
+    try{raw=await fetchRows("getSemuaPengeluaranLaporan");}catch(e){primaryError=e;console.warn("Sumber utama laporan gagal, mencoba riwayat:",e);}
+    if(!raw.length){try{raw=await fetchRows("getPengeluaranTerbaru");}catch(e){throw new Error("Data pengeluaran tidak tersedia. "+(primaryError?.message||"")+" "+e.message);}}
     const pick=(o,keys)=>{for(const k of keys)if(o[k]!==undefined&&o[k]!==null&&o[k]!=="")return o[k];for(const [k,v] of Object.entries(o))if(keys.some(x=>x.toLowerCase()===k.toLowerCase())&&v!==undefined&&v!==null&&v!=="")return v;return "";};
-    const normalized=raw.map(({row:t,sourceFallback,endpoint})=>{
-      const rawSource=String(pick(t,["sumber","Sumber","sumberDana","Sumber Dana","sumber_dana","jenisDana","jenis_dana","dana","kategoriDana","kategori_dana","jenis","tipe"])||"").trim();
+    const normalized=raw.map(t=>{
+      const rawSource=String(pick(t,["sumber","Sumber","sumberDana","Sumber Dana","sumber_dana","jenisDana","jenis_dana","dana","kategoriDana","kategori_dana"])||"").trim();
       const sourceNorm=rawSource.toLowerCase();
-      const source=sourceNorm.includes("spp")?"SPP":(sourceNorm==="kas"||sourceNorm.includes("kas")?"Kas":(sourceFallback||"Belum diketahui"));
+      const source=sourceNorm.includes("spp")?"SPP":(sourceNorm==="kas"||sourceNorm.includes("kas")?"Kas":"Belum diketahui");
       return {tanggal:pick(t,["tanggal","Tanggal","date","Date"]),keterangan:pick(t,["keterangan","Keterangan","uraian","Uraian","namaBarang","Nama Barang","nama_barang"])||"Pengeluaran",catatan:pick(t,["catatan","Catatan","note","Note"]),sumber:source,jumlah:Math.abs(Number(String(pick(t,["jumlah","Jumlah","nominal","Nominal","total","Total"])).replace(/[^0-9-]/g,""))||0)};
     });
-    const seen=new Set();window.dataLaporanPengeluaran=normalized.filter(t=>{const k=[t.tanggal,String(t.keterangan).toLowerCase(),String(t.catatan).toLowerCase(),t.jumlah,String(t.sumber).toLowerCase()].join("|");if(seen.has(k))return false;seen.add(k);return true;});
+    const seen=new Set();window.dataLaporanPengeluaran=normalized.filter(t=>{const rawDate=String(t.tanggal||"").trim();let dateKey=rawDate;const iso=rawDate.match(/^(\d{4})-(\d{2})-(\d{2})T/);if(iso){const d=new Date(rawDate);if(!isNaN(d))dateKey=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}else{const dmy=rawDate.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(dmy)dateKey=dmy[3]+"-"+String(dmy[2]).padStart(2,"0")+"-"+String(dmy[1]).padStart(2,"0");}const k=[dateKey,String(t.keterangan).toLowerCase().trim(),String(t.catatan).toLowerCase().trim(),t.jumlah,String(t.sumber).toLowerCase()].join("|");if(seen.has(k))return false;seen.add(k);return true;});
     document.getElementById("laporanPengeluaranLoading").style.display="none";document.getElementById("laporanPengeluaranIsi").style.display="block";renderLaporanPengeluaran();
   }catch(e){const el=document.getElementById("laporanPengeluaranLoading");if(el)el.textContent="Laporan pengeluaran gagal dimuat: "+(e.message||e);console.error("Laporan pengeluaran:",e);}
 }
