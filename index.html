@@ -1609,31 +1609,18 @@ async function bukaLaporanPengeluaran(){
     <div id="laporanPengeluaranLoading" class="loading">Memuat laporan pengeluaran...</div><div id="laporanPengeluaranIsi" style="display:none"></div></div></div>`;
   document.body.appendChild(modal);
   try{
-    const [rAll,rSPP]=await Promise.all([
-      fetch(API_URL+"?action=getSemuaPengeluaranLaporan&_="+Date.now(),{cache:"no-store"}),
-      fetch(API_URL+"?action=getRincianPengeluaranSPP&_="+Date.now(),{cache:"no-store"})
+    const requests=await Promise.allSettled([
+      fetch(API_URL+"?action=getSemuaPengeluaranLaporan&_="+Date.now(),{cache:"no-store"}).then(r=>r.json()),
+      fetch(API_URL+"?action=getPengeluaranTerbaru&_="+Date.now(),{cache:"no-store"}).then(r=>r.json()),
+      fetch(API_URL+"?action=getRincianPengeluaranSPP&_="+Date.now(),{cache:"no-store"}).then(r=>r.json())
     ]);
-    const allData=await rAll.json(), sppData=await rSPP.json();
-    if(!allData.success) throw new Error(allData.message||"Gagal mengambil pengeluaran");
-    let transaksi=Array.isArray(allData.transaksi)?allData.transaksi:[];
-    // Jangan membuang data SPP dari endpoint laporan utama. Gabungkan sumber
-    // helper dan endpoint utama, lalu hilangkan duplikasi transaksi identik.
-    if(sppData.success && Array.isArray(sppData.transaksi)){
-      transaksi=transaksi.concat(sppData.transaksi.map(t=>({...t,sumber:"SPP"})));
-    }
-    const kunciTransaksi=t=>[
-      String(t.tanggal||t.Tanggal||"").trim(),
-      String(t.keterangan||t.Keterangan||"").trim().toLowerCase(),
-      String(t.catatan||t.Catatan||"").trim().toLowerCase(),
-      Number(t.jumlah||t.Jumlah||0)
-    ].join("|");
-    const seenLaporan=new Set();
-    transaksi=transaksi.filter(t=>{const k=kunciTransaksi(t);if(seenLaporan.has(k))return false;seenLaporan.add(k);return true;});
-    window.dataLaporanPengeluaran=transaksi;
-    document.getElementById("laporanPengeluaranLoading").style.display="none";
-    document.getElementById("laporanPengeluaranIsi").style.display="block";
-    renderLaporanPengeluaran();
-  }catch(e){document.getElementById("laporanPengeluaranLoading").textContent="Laporan pengeluaran belum dapat dimuat.";console.error(e);}
+    let raw=[];requests.forEach(x=>{if(x.status==="fulfilled"&&x.value&&x.value.success!==false){const d=x.value;if(Array.isArray(d.transaksi))raw=raw.concat(d.transaksi);else if(Array.isArray(d.data))raw=raw.concat(d.data);}});
+    if(!raw.length){const why=requests.map((x,i)=>x.status==="rejected"?"sumber "+(i+1)+": "+x.reason:(x.value&&x.value.message)||"sumber "+(i+1)+" tidak mengembalikan transaksi").join("; ");throw new Error(why);}
+    const pick=(o,keys)=>{for(const k of keys)if(o[k]!==undefined&&o[k]!==null&&o[k]!=="")return o[k];for(const [k,v] of Object.entries(o))if(keys.some(x=>x.toLowerCase()===k.toLowerCase())&&v!==undefined&&v!==null&&v!=="")return v;return "";};
+    const normalized=raw.map(t=>({tanggal:pick(t,["tanggal","Tanggal","date","Date"]),keterangan:pick(t,["keterangan","Keterangan","uraian","Uraian","namaBarang","Nama Barang","nama_barang"])||"Pengeluaran",catatan:pick(t,["catatan","Catatan","note","Note"]),sumber:pick(t,["sumber","Sumber","sumberDana","Sumber Dana","sumber_dana"])||"SPP",jumlah:Math.abs(Number(String(pick(t,["jumlah","Jumlah","nominal","Nominal","total","Total"])).replace(/[^0-9-]/g,""))||0)}));
+    const seen=new Set();window.dataLaporanPengeluaran=normalized.filter(t=>{const k=[t.tanggal,String(t.keterangan).toLowerCase(),String(t.catatan).toLowerCase(),t.jumlah,String(t.sumber).toLowerCase()].join("|");if(seen.has(k))return false;seen.add(k);return true;});
+    document.getElementById("laporanPengeluaranLoading").style.display="none";document.getElementById("laporanPengeluaranIsi").style.display="block";renderLaporanPengeluaran();
+  }catch(e){const el=document.getElementById("laporanPengeluaranLoading");if(el)el.textContent="Laporan pengeluaran gagal dimuat: "+(e.message||e);console.error("Laporan pengeluaran:",e);}
 }
 function setPeriodeLaporanPengeluaran(mode){
   const now=new Date(); let mulai,sampai;
