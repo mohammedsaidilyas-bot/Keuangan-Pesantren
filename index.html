@@ -845,14 +845,17 @@
   try{
     const active=String(window.dashboardKeuangan?.periode||document.getElementById("periode")?.textContent||"").trim(),months={"januari":0,"jan":0,"februari":1,"feb":1,"maret":2,"mar":2,"april":3,"apr":3,"mei":4,"may":4,"juni":5,"jun":5,"juli":6,"jul":6,"agustus":7,"agu":7,"aug":7,"september":8,"sep":8,"oktober":9,"okt":9,"oct":9,"november":10,"nov":10,"desember":11,"des":11,"dec":11},p=norm(active).split(/\s+/),month=months[p[0]],year=Number(p[1])||new Date().getFullYear();
     if(month===undefined)throw new Error("Periode tidak dikenali: "+active);
-    const response=await fetch(API_URL+"?action=getPengeluaranTerbaru&_="+Date.now(),{cache:"no-store"}),data=await response.json();if(!data.success||!Array.isArray(data.transaksi))throw new Error(data.message||"Riwayat pengeluaran tidak tersedia");
-    const rows=data.transaksi.filter(t=>{const d=dateOf(t);if(!d||isNaN(d)||d.getMonth()!==month||d.getFullYear()!==year)return false;const src=norm(get(t,["sumber","Sumber","sumberDana","Sumber Dana"]));return src==="spp"||src.includes("spp");});
-    const total=rows.reduce((n,t)=>n+money(get(t,["jumlah","Jumlah","nominal","Nominal"])),0),received=money(window.dashboardKeuangan?.sppMasuk||0);
+    const response=await fetch(API_URL+"?action=getSemuaPengeluaranLaporan&_="+Date.now(),{cache:"no-store"}),data=await response.json();
+    if(!data.success||!Array.isArray(data.transaksi))throw new Error(data.message||"Data seluruh pengeluaran tidak tersedia");
+    const rows=data.transaksi.filter(t=>{const d=dateOf(t);if(!d||isNaN(d)||d.getMonth()!==month||d.getFullYear()!==year)return false;const jenis=norm(get(t,["jenis","Jenis","tipe","Tipe"]));return !jenis||(jenis.includes("pengeluaran")||jenis.includes("belanja")||jenis.includes("expense"));});
+    const isSPP=t=>{const src=norm(get(t,["sumber","Sumber","sumberDana","Sumber Dana","sumber_dana","jenisDana","jenis_dana"]));return src.includes("spp");};
+    const sppRows=rows.filter(isSPP),totalSPP=sppRows.reduce((n,t)=>n+money(get(t,["jumlah","Jumlah","nominal","Nominal","total","Total"])),0),totalSemua=rows.reduce((n,t)=>n+money(get(t,["jumlah","Jumlah","nominal","Nominal","total","Total"])),0),received=money(window.dashboardKeuangan?.sppMasuk||0);
     let transfer=0;try{const tr=await fetch(API_URL+"?action=getTransferSPP&_="+Date.now(),{cache:"no-store"}),td=await tr.json(),arr=Array.isArray(td.transaksi)?td.transaksi:[];transfer=arr.filter(t=>norm(get(t,["periode","Priode","priode"]))===norm(active)).reduce((n,t)=>n+money(get(t,["jumlah","Jumlah"])),0);}catch(e){console.warn("Transfer SPP belum terbaca",e);}
-    const balance=Math.max(0,received-total-transfer);window.pengeluaranSPPDashboard=total;if(out)out.textContent=rupiah(total);if(remain)remain.textContent=rupiah(balance);if(bar)bar.textContent=rupiah(total);if(income)income.textContent=rupiah(received);
-    const eb=document.getElementById("expenseBar"),ib=document.getElementById("incomeBar"),max=Math.max(received,total,1);if(eb)eb.style.height=Math.max(8,Math.round(total/max*36))+"px";if(ib)ib.style.height=Math.max(8,Math.round(received/max*36))+"px";
-    console.log("Pengeluaran SPP dari riwayat transaksi",active,{jumlah:total,jumlahTransaksi:rows.length,transaksi:rows});
-  }catch(e){console.error("loadRingkasan:",e);if(out)out.textContent="Data belum terbaca";if(remain)remain.textContent="Data belum terbaca";if(bar)bar.textContent="—";window.pengeluaranSPPDashboard=null;}
+    const balance=Math.max(0,received-totalSPP-transfer);window.pengeluaranSPPDashboard=totalSPP;window.totalPengeluaranDashboard=totalSemua;
+    if(out)out.textContent=rupiah(totalSPP);if(remain)remain.textContent=rupiah(balance);if(bar)bar.textContent=rupiah(totalSemua);if(income)income.textContent=rupiah(received);
+    const eb=document.getElementById("expenseBar"),ib=document.getElementById("incomeBar"),max=Math.max(received,totalSemua,1);if(eb)eb.style.height=Math.max(8,Math.round(totalSemua/max*36))+"px";if(ib)ib.style.height=Math.max(8,Math.round(received/max*36))+"px";
+    console.log("Ringkasan pengeluaran periode",active,{totalSemua,totalSPP,jumlahTransaksi:rows.length,transaksi:rows});
+  }catch(e){console.error("loadRingkasan:",e);if(out)out.textContent="Data belum terbaca";if(remain)remain.textContent="Data belum terbaca";if(bar)bar.textContent="—";window.pengeluaranSPPDashboard=null;window.totalPengeluaranDashboard=null;}
 }
 function bukaFormPengeluaran() {
     const old = document.getElementById("modalCatatPengeluaran");
