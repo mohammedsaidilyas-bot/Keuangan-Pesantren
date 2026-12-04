@@ -1824,90 +1824,37 @@ window.tampilkanDashboardPeriode = async function(){
 
 <script>
 async function bukaLaporanKeuanganPDF(){
-  const modal=document.createElement("div"); modal.id="modalLaporanKeuanganPDF";
-  modal.innerHTML='<div style="position:fixed;inset:0;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999"><div style="width:100%;max-width:1100px;max-height:94vh;overflow:auto;background:white;border-radius:24px;padding:22px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><div><div style="font-size:22px;font-weight:800;color:#172554">📄 Laporan Keuangan Pesantren</div><div id="laporanKeuanganSub" style="color:#64748b;font-size:13px;margin-top:4px">Laporan pertanggungjawaban rinci</div></div><button onclick="document.getElementById(\'modalLaporanKeuanganPDF\').remove()" style="border:0;background:#f1f5f9;width:40px;height:40px;border-radius:50%;font-size:22px">×</button></div><div id="laporanKeuanganLoading" class="loading">Mengambil data terbaru...</div><div id="laporanKeuanganIsi" style="display:none"></div></div></div>';
+  const modal=document.createElement("div");modal.id="modalLaporanKeuanganPDF";
+  modal.innerHTML='<div style="position:fixed;inset:0;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:12px;z-index:9999"><div style="width:100%;max-width:1100px;max-height:94vh;overflow:auto;background:white;border-radius:20px;padding:18px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div><b style="font-size:21px;color:#172554">Laporan Keuangan Pesantren</b><div id="laporanKeuanganSub" style="color:#64748b;font-size:12px">Pilih periode laporan</div></div><button onclick="document.getElementById(\\'modalLaporanKeuanganPDF\\').remove()" style="border:0;padding:10px;border-radius:50%">×</button></div><label style="font-weight:800;font-size:12px">Periode laporan</label><div style="display:flex;gap:8px;margin:6px 0 14px"><select id="laporanPilihPeriode" style="flex:1;padding:12px;border:1px solid #cbd5e1;border-radius:10px"></select><button onclick="muatLaporanPeriodeTerpilih()" style="background:#0f766e;color:white;border:0;border-radius:10px;padding:10px;font-weight:800">Tampilkan</button></div><div id="laporanKeuanganLoading" class="loading">Memuat daftar periode...</div><div id="laporanKeuanganIsi" style="display:none"></div></div></div>';
   document.body.appendChild(modal);
   try{
-    // Hitung ulang transaksi SPP sebelum laporan dibuka agar tidak memakai ringkasan lama.
-    if (typeof loadRingkasan === "function") await loadRingkasan();
-    const hasil=await Promise.all([
-      fetch(API_URL+"?action=getDashboardKeuangan&_="+Date.now(),{cache:"no-store"}),
-      fetch(API_URL+"?action=getStatusPembayaran&_="+Date.now(),{cache:"no-store"}),
-      fetch(API_URL+"?action=getPengeluaranTerbaru&_="+Date.now(),{cache:"no-store"}),
-      fetch(API_URL+"?action=getKasPondok&_="+Date.now(),{cache:"no-store"}),
-      fetch(API_URL+"?action=getTransferSPP&_="+Date.now(),{cache:"no-store"}),
-      fetch(API_URL+"?action=getRincianPengeluaranSPP&periode="+encodeURIComponent((window.dashboardKeuangan&&window.dashboardKeuangan.periode)||"November")+"&_="+Date.now(),{cache:"no-store"})
-    ]);
-    const dash=await hasil[0].json(), stat=await hasil[1].json(), exp=await hasil[2].json(), kas=await hasil[3].json(), tr=await hasil[4].json();
-    if(!dash.success) throw new Error(dash.message||"Gagal mengambil dashboard");
-    // Ambil ulang rincian memakai periode yang benar-benar dikembalikan dashboard,
-    // bukan variabel periode lama yang mungkin tertinggal di browser.
-    const periodeLaporanAktif=String(dash.periode||stat.periode||"November");
-    const responseDetailSPP=await fetch(API_URL+"?action=getRincianPengeluaranSPP&periode="+encodeURIComponent(periodeLaporanAktif)+"&_="+Date.now(),{cache:"no-store"});
-    const expSPPDetail=await responseDetailSPP.json();
-    if(!expSPPDetail.success || !Array.isArray(expSPPDetail.transaksi)) throw new Error("Rincian pengeluaran SPP gagal dimuat: "+(expSPPDetail.message||"respons tidak valid"));
-    const periode=String(dash.periode||stat.periode||"-"), pnorm=normalisasiPeriodeLaporan(periode);
-    const santri=(stat.data||[]).filter(s=>["nis","nama","kelas"].some(k=>String(s[k]||"").trim()&&String(s[k]||"").trim()!=="-"));
-    const total=santri.length, lunas=santri.filter(s=>String(s.status||"").toUpperCase()==="LUNAS").length, belum=Math.max(0,total-lunas);
-    const tagihan=total*150000, diterima=Number(dash.sppMasuk||0), tunggakan=Math.max(0,tagihan-diterima);
-    const semuaExp=(exp&&exp.success&&Array.isArray(exp.transaksi))?exp.transaksi:[];
-    const normPeriode = v => String(v ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
-    const cocokPeriodeSPP = t => {
-      const p = normPeriode(t.periode ?? t.Priode ?? t.priode ?? t["Periode SPP"]);
-      const sumber = normPeriode(t.sumber ?? t.Sumber ?? t.sumberDana ?? t.sumber_dana);
-      if (!pnorm || pnorm === "-") return true;
-      // Beberapa baris menyimpan "SPP Oktober" pada kolom Priode/Sumber,
-      // sedangkan yang lain hanya "Oktober". Keduanya harus masuk rekap.
-      return !p || p.includes(pnorm) || pnorm.includes(p) ||
-        sumber.includes(pnorm) ||
-        (pnorm.includes("oktober") && sumber.includes("okt")) ||
-        (pnorm.includes("september") && sumber.includes("sep"));
-    };
-    // Klasifikasi sumber dibuat toleran terhadap variasi catatan Sheet
-    // (SPP, Dana SPP, SPP November, dll), lalu filter periode secara konsisten.
-    const sumberNorm = t => normPeriode(t.sumber ?? t.Sumber ?? t.sumberDana ?? t.sumber_dana);
-    const jenisNorm = t => normPeriode(t.jenis ?? t.Jenis ?? t.tipe ?? t.type);
-    const isSPP = t => {
-      const s=sumberNorm(t);
-      return s==="spp" || s.startsWith("spp ") || s.includes("dana spp");
-    };
-    const isKas = t => sumberNorm(t)==="kas" || sumberNorm(t).startsWith("kas ");
-    // Rincian SPP menggunakan endpoint khusus yang sudah diuji (data lengkap, bukan daftar terbaru terbatas).
-    const rincianSPP=(expSPPDetail&&expSPPDetail.success&&Array.isArray(expSPPDetail.transaksi))?expSPPDetail.transaksi:[];
-    const expSPP=rincianSPP; // Endpoint khusus sudah memfilter pengeluaran SPP dan periode.
-    const expKas=semuaExp.filter(t=>jenisNorm(t)==="pengeluaran" && isKas(t) && cocokPeriodeSPP(t));
-    // Ringkasan laporan harus sama dengan kartu dashboard yang sudah menghitung
-    // seluruh transaksi SPP dari sumber yang benar, bukan hanya daftar transaksi terbaru.
-    const totalSPPCatatan = expSPP.reduce((n,t)=>n+Math.abs(Number(String(t.jumlah ?? t.Jumlah ?? 0).replace(/[^0-9,-]/g,"").replace(/,/g,"") || 0)),0);
-    // Ambil angka yang benar-benar tampil pada kartu dashboard (sudah dihitung
-    // dari transaksi detail). Ini menghindari nilai agregat lama 288000 dari API.
-    const parseRupiah = v => {
-      if (typeof v === "number") return Math.abs(v);
-      const digits = String(v ?? "").replace(/[^0-9]/g, "");
-      return digits ? Number(digits) : 0;
-    };
-    const angkaVariabelDashboard = parseRupiah(window.pengeluaranSPPDashboard);
-    const angkaKartuDashboard = parseRupiah(document.getElementById("pengeluaranSPP")?.textContent);
-    // Prioritas wajib: angka hasil pembacaan transaksi Sheets yang dihitung loadRingkasan().
-    // Jangan pernah menimpa dengan getDashboardKeuangan yang masih mengembalikan Rp288.000.
-    // Total laporan dihitung langsung dari semua rincian Sheet yang lolos filter
-    // periode aktif. Dengan demikian total dan rincian laporan selalu sama.
-    const totalSPP = totalSPPCatatan;
-    const transfers=(tr&&tr.success&&Array.isArray(tr.transaksi))?tr.transaksi:[];
-    const trPeriode=transfers.filter(t=>{const p=normalisasiPeriodeLaporan(t.periode??t.Priode??t.priode);return !p||p===pnorm;});
-    const totalTransfer=trPeriode.reduce((n,t)=>n+Number(t.jumlah||0),0);
-    const sisaSebelum=Math.max(0,diterima-totalSPP), sisaAkhir=Math.max(0,diterima-totalSPP-totalTransfer);
-    // saldoKas dari backend sudah mencakup pemasukan/pengeluaran kas reguler.
-    // Pisahkan saldo awal agar pemasukan tidak dihitung dua kali pada laporan.
-    const saldoBackend=Number(kas.saldoKas||0), pemasukanKas=Number(kas.pemasukanKas||0), pengeluaranKas=Number(kas.pengeluaranKas||0);
-    const saldoAwal=saldoBackend-pemasukanKas+pengeluaranKas;
-    const saldoAkhir=saldoAwal+pemasukanKas+totalTransfer-pengeluaranKas;
-    const tgl=new Date().toLocaleDateString("id-ID",{day:"2-digit",month:"long",year:"numeric"});
-    window.__laporanKeuanganData={periode,santri,expSPP,expKas,trPeriode,total,lunas,belum,tagihan,diterima,tunggakan,totalSPP,totalTransfer,sisaSebelum,sisaAkhir,saldoAwal,pemasukanKas,pengeluaranKas,saldoAkhir,tgl};
-    const isi=document.getElementById("laporanKeuanganIsi");
-    document.getElementById("laporanKeuanganLoading").style.display="none"; document.getElementById("laporanKeuanganSub").textContent="Periode "+periode+" • dibuat "+tgl; isi.style.display="block";
-    isi.innerHTML='<div style="background:#f8fafc;border-radius:16px;padding:16px;margin-bottom:14px"><b style="color:#172554">Ringkasan lengkap siap dibuat</b><div style="color:#64748b;font-size:13px;margin-top:5px">Laporan mencakup SPP, status seluruh santri, pengeluaran SPP ('+expSPP.length+' transaksi), transfer SPP ke Kas, rekap Kas, dan rincian pengeluaran Kas.</div></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px"><div class="card"><div class="card-title">SPP Diterima</div><div class="card-value green">'+rupiah(diterima)+'</div></div><div class="card"><div class="card-title">Pengeluaran SPP</div><div class="card-value red">'+rupiah(totalSPP)+'</div></div><div class="card"><div class="card-title">Sisa SPP</div><div class="card-value blue">'+rupiah(sisaAkhir)+'</div></div><div class="card"><div class="card-title">Saldo Kas</div><div class="card-value blue">'+rupiah(saldoAkhir)+'</div></div></div><div style="display:flex;gap:10px;flex-wrap:wrap"><button onclick="simpanLaporanKeuanganKeHP()" style="flex:1;min-width:220px;border:0;background:#0f766e;color:white;padding:14px;border-radius:12px;font-weight:800;font-size:15px">🖨️ Cetak</button><button onclick="simpanLaporanKeuanganKeHP()" style="flex:1;min-width:220px;border:0;background:#0f766e;color:white;padding:14px;border-radius:12px;font-weight:800;font-size:15px">📄 Simpan PDF</button><button onclick="document.getElementById(\'modalLaporanKeuanganPDF\').remove()" style="border:0;background:#f1f5f9;color:#334155;padding:14px 20px;border-radius:12px;font-weight:800">Tutup</button></div><div style="margin-top:12px;font-size:12px;color:#64748b">PDF akan otomatis disimpan ke <b>Download/Bendahara</b> di HP.</div>';
-  }catch(e){document.getElementById("laporanKeuanganLoading").textContent="Laporan belum dapat dimuat: "+(e.message||"kesalahan sistem");console.error(e)}
+    const r=await fetch(API_URL+"?action=PK_getAvailableMonths&sheet=keuangan&_="+Date.now(),{cache:"no-store"});const d=await r.json();
+    if(!d.success||!Array.isArray(d.months)||!d.months.length)throw new Error(d.message||"Daftar periode tidak tersedia");
+    const sel=document.getElementById("laporanPilihPeriode");sel.innerHTML=d.months.map(m=>'<option value="'+String(m).replace(/"/g,"&quot;")+'">'+m+'</option>').join("");
+    const aktif=String(window.dashboardKeuangan&&window.dashboardKeuangan.periode||"").trim();if(d.months.includes(aktif))sel.value=aktif;
+    await muatLaporanPeriodeTerpilih();
+  }catch(e){document.getElementById("laporanKeuanganLoading").textContent="Laporan gagal dimuat: "+(e.message||e);}
+}
+async function muatLaporanPeriodeTerpilih(){
+  const loading=document.getElementById("laporanKeuanganLoading"),isi=document.getElementById("laporanKeuanganIsi"),periode=document.getElementById("laporanPilihPeriode")&&document.getElementById("laporanPilihPeriode").value;if(!periode)return;
+  loading.style.display="block";loading.textContent="Memuat semua transaksi "+periode+"...";isi.style.display="none";
+  try{
+    const urls=[API_URL+"?action=PK_getArchive&sheet=keuangan&month="+encodeURIComponent(periode)+"&_="+Date.now(),API_URL+"?action=getKasPondok&_="+Date.now(),API_URL+"?action=getTransferSPP&_="+Date.now()];
+    const rr=await Promise.all(urls.map(u=>fetch(u,{cache:"no-store"}))),dd=await Promise.all(rr.map(x=>x.json()));
+    if(!dd[0].success)throw new Error(dd[0].message||"Arsip transaksi gagal dibaca");
+    const raw=dd[0].archive&&Array.isArray(dd[0].archive.transaksi)?dd[0].archive.transaksi:[],get=(o,ks)=>{for(const k of ks)if(o&&o[k]!==undefined&&o[k]!==null&&String(o[k]).trim()!=="")return o[k];return "";},norm=v=>String(v===undefined||v===null?"":v).toLowerCase(),money=v=>Math.abs(Number(String(v===undefined?0:v).replace(/[^0-9.-]/g,""))||0);
+    const trans=raw.map((x,i)=>{const o=x.data||x;return {no:i+1,tanggal:get(o,["Tanggal","tanggal","Date","date"]),jenis:get(o,["Jenis","jenis","Tipe","tipe"]),keterangan:get(o,["Keterangan","keterangan","Uraian","uraian","Nama barang","nama barang"]),sumber:get(o,["Sumber","sumber","Sumber Dana","sumberDana","sumber_dana"]),jumlah:money(get(o,["Jumlah","jumlah","Nominal","nominal"])),catatan:get(o,["Catatan","catatan","Keterangan tambahan"])};});
+    const isIn=t=>norm(t.jenis).includes("pemasukan")||norm(t.jenis).includes("pendapatan"),isOut=t=>norm(t.jenis).includes("pengeluaran")||norm(t.jenis).includes("belanja"),isSPP=t=>norm(t.sumber).includes("spp")||norm(t.keterangan).includes("spp");
+    const masuk=trans.filter(isIn),keluar=trans.filter(isOut),totalMasuk=masuk.reduce((n,t)=>n+t.jumlah,0),totalKeluar=keluar.reduce((n,t)=>n+t.jumlah,0),masukSPP=masuk.filter(isSPP).reduce((n,t)=>n+t.jumlah,0),keluarSPP=keluar.filter(isSPP).reduce((n,t)=>n+t.jumlah,0),transferArsip=trans.filter(t=>norm(t.jenis).includes("transfer")||norm(t.keterangan).includes("transfer spp"));
+    const trApi=dd[2]&&Array.isArray(dd[2].transaksi)?dd[2].transaksi:[],trFilter=trApi.filter(t=>norm(t.periode||t.Priode||t.priode)===norm(periode)),totalTransfer=transferArsip.length?transferArsip.reduce((n,t)=>n+t.jumlah,0):trFilter.reduce((n,t)=>n+money(t.jumlah),0);
+    const kas=dd[1]||{},saldoKas=money(kas.saldoKas),sisaSPP=Math.max(0,masukSPP-keluarSPP-totalTransfer);
+    const expSPP=keluar.filter(isSPP),expKas=keluar.filter(t=>!isSPP(t)),pemasukanKas=masuk.filter(t=>!isSPP(t)).reduce((n,t)=>n+t.jumlah,0),pengeluaranKas=expKas.reduce((n,t)=>n+t.jumlah,0);
+    const trPeriode=transferArsip.length?transferArsip:trFilter.map(t=>({tanggal:t.tanggal,jenis:"Transfer SPP ke Kas",keterangan:t.keterangan||"Transfer SPP ke Kas",sumber:"SPP ke Kas",jumlah:money(t.jumlah),catatan:t.catatan||""}));
+    window.__laporanKeuanganData={periode,transaksi:trans,pemasukan:masuk,pengeluaran:keluar,expSPP,expKas,trPeriode,santri:[],total:0,lunas:0,belum:0,tagihan:0,diterima:masukSPP,tunggakan:0,totalSPP:keluarSPP,totalTransfer,sisaSebelum:Math.max(0,masukSPP-keluarSPP),sisaAkhir:sisaSPP,saldoAwal:0,pemasukanKas,pengeluaranKas,saldoAkhir:saldoKas,saldoKas,tgl:new Date().toLocaleDateString("id-ID")};
+    const fmt=n=>rupiah(n),rows=trans.map((t,i)=>'<tr><td>'+ (i+1)+'</td><td>'+tanggalLaporan(t.tanggal)+'</td><td>'+ (t.jenis||"-")+'</td><td>'+ (t.keterangan||"-")+'</td><td>'+ (t.sumber||"-")+'</td><td style="text-align:right">'+fmt(t.jumlah)+'</td></tr>').join("");
+    loading.style.display="none";isi.style.display="block";document.getElementById("laporanKeuanganSub").textContent="Periode "+periode+" • "+trans.length+" transaksi tercatat";
+    isi.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:14px"><div class="card"><div class="card-title">Total Pemasukan</div><div class="card-value green">'+fmt(totalMasuk)+'</div></div><div class="card"><div class="card-title">Total Pengeluaran</div><div class="card-value red">'+fmt(totalKeluar)+'</div></div><div class="card"><div class="card-title">Sisa SPP</div><div class="card-value blue">'+fmt(sisaSPP)+'</div></div><div class="card"><div class="card-title">Saldo Kas keseluruhan saat ini</div><div class="card-value blue">'+fmt(saldoKas)+'</div></div></div><h4 style="margin:12px 0 7px">Semua transaksi periode '+periode+'</h4><div style="overflow:auto;border:1px solid #e2e8f0;border-radius:10px"><table style="width:100%;min-width:680px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f1f5f9"><th>No</th><th>Tanggal</th><th>Jenis</th><th>Keterangan / Belanja</th><th>Sumber</th><th>Jumlah</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">Tidak ada transaksi</td></tr>')+'</tbody></table></div><button onclick="simpanLaporanKeuanganKeHP()" style="margin-top:14px;width:100%;padding:13px;background:#0f766e;color:white;border:0;border-radius:10px;font-weight:800">Pratinjau / Simpan PDF</button>';
+  }catch(e){loading.style.display="block";loading.textContent="Gagal memuat laporan: "+(e.message||e);}
 }
 function simpanLaporanKeuanganKeHP(){
   const d=window.__laporanKeuanganData;
@@ -1989,9 +1936,10 @@ function cetakLaporanKeuangan(returnOnly){
   '<div class="sec">C. RINCIAN SANTRI</div><table><tr><th>No</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Status</th></tr>'+santriRows+'</table>'+
   '<div class="sec">D. RINCIAN PENGELUARAN SPP ('+d.expSPP.length+' transaksi • '+rupiah(d.totalSPP)+' )</div><table><tr><th>No</th><th>Tanggal</th><th>Keterangan</th><th>Jumlah</th><th>Periode</th><th>Catatan</th></tr>'+rows(d.expSPP,false)+'</table>'+
   '<div class="sec">E. TRANSFER SPP → KAS</div><table><tr><th>No</th><th>Tanggal</th><th>Keterangan</th><th>Jumlah</th><th>Periode</th><th>Catatan</th></tr>'+transferRows+'</table>'+
-  '<div class="sec">F. REKAP KAS PONDOK</div><table><tr><th>Komponen</th><th>Jumlah</th></tr><tr><td>Saldo awal Kas</td><td>'+rupiah(d.saldoAwal)+'</td></tr><tr><td>Pemasukan Kas</td><td>'+rupiah(d.pemasukanKas)+'</td></tr><tr><td>Transfer SPP → Kas</td><td>'+rupiah(d.totalTransfer)+'</td></tr><tr><td>Pengeluaran Kas</td><td>'+rupiah(d.pengeluaranKas)+'</td></tr><tr><td><b>Saldo akhir Kas</b></td><td><b>'+rupiah(d.saldoAkhir)+'</b></td></tr></table>'+
+  '<div class="sec">F. REKAP KAS PONDOK</div><table><tr><th>Komponen</th><th>Jumlah</th></tr><tr><td>Pemasukan Kas pada periode</td><td>'+rupiah(d.pemasukanKas)+'</td></tr><tr><td>Pengeluaran Kas pada periode</td><td>'+rupiah(d.pengeluaranKas)+'</td></tr><tr><td><b>Saldo Kas keseluruhan saat laporan dibuat</b></td><td><b>'+rupiah(d.saldoKas??d.saldoAkhir)+'</b></td></tr></table>'+
   '<div class="sec">G. RINCIAN PENGELUARAN KAS</div><table><tr><th>No</th><th>Tanggal</th><th>Keterangan</th><th>Jumlah</th><th>Sumber</th><th>Catatan</th></tr>'+rows(d.expKas,true)+'</table>'+
-  '<div class="sec">H. CATATAN PERTANGGUNGJAWABAN</div><p class="note">Laporan ini dibuat berdasarkan data yang tersimpan pada sistem saat laporan dibuat. Dana SPP yang diterima adalah pembayaran yang benar-benar telah tercatat. Tunggakan merupakan kewajiban santri dan bukan uang kas. Sisa SPP dihitung dari penerimaan SPP dikurangi pengeluaran SPP dan transfer SPP ke Kas. Transfer SPP ke Kas merupakan perpindahan dana dan tidak dihitung sebagai pemasukan SPP baru.</p><div class="sign"><div>Bendahara<div class="line">____________________</div></div><div>Mengetahui, Pimpinan<div class="line">____________________</div></div></div></body></html>';
+  '<div class="sec">H. SELURUH TRANSAKSI PERIODE '+d.periode+'</div><table><tr><th>No</th><th>Tanggal</th><th>Jenis</th><th>Keterangan / Belanja</th><th>Sumber</th><th>Jumlah</th></tr>'+((d.transaksi||[]).length?(d.transaksi||[]).map(function(t,i){return "<tr><td>"+(i+1)+"</td><td>"+tanggalLaporan(t.tanggal)+"</td><td>"+(t.jenis||"-")+"</td><td>"+(t.keterangan||"-")+"</td><td>"+(t.sumber||"-")+"</td><td>"+rupiah(t.jumlah)+"</td></tr>"}).join(""):"<tr><td colspan=\\"6\\">Tidak ada transaksi.</td></tr>")+'</table>'+
+  '<div class="sec">I. CATATAN PERTANGGUNGJAWABAN</div><p class="note">Laporan ini dibuat berdasarkan data yang tersimpan pada sistem saat laporan dibuat. Dana SPP yang diterima adalah pembayaran yang benar-benar telah tercatat. Tunggakan merupakan kewajiban santri dan bukan uang kas. Sisa SPP dihitung dari penerimaan SPP dikurangi pengeluaran SPP dan transfer SPP ke Kas. Transfer SPP ke Kas merupakan perpindahan dana dan tidak dihitung sebagai pemasukan SPP baru.</p><div class="sign"><div>Bendahara<div class="line">____________________</div></div><div>Mengetahui, Pimpinan<div class="line">____________________</div></div></div></body></html>';
   if(returnOnly) return html;
   const w=window.open("","_blank"); if(!w){alert("Jendela cetak diblokir. Izinkan pop-up untuk aplikasi Bendahara.");return;} w.document.open();w.document.write(html);w.document.close();w.focus();setTimeout(function(){w.print();},500);
 }
