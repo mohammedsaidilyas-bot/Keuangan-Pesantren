@@ -1863,19 +1863,22 @@ async function muatLaporanPeriodeTerpilih(){
 
 
 window.simpanLaporanKeuanganKeHP = function(){
-  const d=window.__laporanKeuanganData;
-  if(!d){alert("Data laporan belum siap.");return;}
-  const esc=v=>String(v==null?"-":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  const money=v=>"Rp "+Number(v||0).toLocaleString("id-ID");
-  const date=v=>{if(!v)return "-";const x=String(v);const m=x.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+"/"+m[2]+"/"+m[1]:esc(x);};
-  const rows=(d.transaksi||[]).map((t,i)=>"<tr><td>"+(i+1)+"</td><td>"+date(t.tanggal)+"</td><td>"+esc(t.jenis)+"</td><td>"+esc(t.keterangan)+"</td><td>"+esc(t.sumber)+"</td><td class='num'>"+money(t.jumlah)+"</td></tr>").join("");
-  const html="<!doctype html><html><head><meta charset='utf-8'><title>Laporan Keuangan</title><style>@page{size:A4 portrait;margin:14mm}body{font:12px Arial,sans-serif;color:#172033}h1{text-align:center;font-size:18px}p{text-align:center;color:#555}.cards{display:flex;gap:10px;margin:18px 0}.card{flex:1;border:1px solid #ddd;padding:10px;border-radius:7px}.card b{display:block;margin-top:6px;font-size:14px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #bbb;padding:7px;text-align:left}th{background:#eef2f7}.num{text-align:right;white-space:nowrap}.foot{margin-top:22px;text-align:right}@media print{button{display:none}}</style></head><body><h1>LAPORAN KEUANGAN PESANTREN</h1><p>Pondok Pesantren Fathul Huda Al Qorrobiyah<br>Periode "+esc(d.periode)+"</p><div class='cards'><div class='card'>Total Pemasukan<b>"+money(d.pemasukan.reduce((n,t)=>n+Number(t.jumlah||0),0))+"</b></div><div class='card'>Total Pengeluaran<b>"+money(d.pengeluaran.reduce((n,t)=>n+Number(t.jumlah||0),0))+"</b></div><div class='card'>Sisa SPP<b>"+money(d.sisaAkhir)+"</b></div><div class='card'>Saldo Kas saat ini<b>"+money(d.saldoKas)+"</b></div></div><h3>Rincian Seluruh Transaksi</h3><table><thead><tr><th>No</th><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th>Sumber</th><th>Jumlah</th></tr></thead><tbody>"+(rows||"<tr><td colspan='6'>Tidak ada transaksi</td></tr>")+"</tbody></table><div class='foot'>Dicetak: "+new Date().toLocaleDateString("id-ID")+"</div><script>window.onload=function(){document.body.focus();};<\/script></body></html>";
-  const old=document.getElementById("previewLaporanKeuangan");if(old)old.remove();
-  const modal=document.createElement("div");modal.id="previewLaporanKeuangan";modal.style.cssText="position:fixed;inset:0;background:#111827;z-index:2147483647;display:flex;flex-direction:column";
-  modal.innerHTML="<div style='background:white;padding:10px;display:flex;justify-content:space-between;align-items:center'><b>Pratinjau Laporan Keuangan</b><button id='closePreviewLaporan'>Tutup</button></div><iframe title='Pratinjau PDF' style='flex:1;width:100%;border:0;background:white'></iframe><div style='background:white;padding:10px'><button id='printPreviewLaporan' style='width:100%;padding:13px;background:#0f766e;color:white;border:0;border-radius:9px;font-weight:bold'>Simpan / Cetak PDF</button></div>";
-  document.body.appendChild(modal);const frame=modal.querySelector("iframe");frame.srcdoc=html;
+  if(!window.__laporanKeuanganData){alert("Data laporan belum siap.");return;}
+  if(typeof window.cetakLaporanKeuangan!=="function"){alert("Format PDF laporan belum siap.");return;}
+  const html=window.cetakLaporanKeuangan(true);
+  const modal=document.createElement("div");
+  modal.id="previewLaporanKeuangan";
+  modal.style.cssText="position:fixed;inset:0;background:#111827;z-index:2147483647;display:flex;flex-direction:column";
+  modal.innerHTML='<div style="height:58px;flex:none;background:white;display:flex;align-items:center;justify-content:space-between;padding:8px 12px"><div><b style="font-size:15px;color:#0f766e">Pratinjau Laporan Keuangan</b><div style="font-size:11px;color:#64748b">Format resmi laporan pesantren</div></div><button id="closePreviewLaporan" style="border:0;background:#f1f5f9;border-radius:9px;padding:9px 13px">Tutup</button></div><div style="flex:1;min-height:0;background:#374151;padding:10px;overflow:auto"><iframe title="Pratinjau PDF" style="display:block;width:100%;height:100%;min-height:700px;border:0;background:white"></iframe></div><div style="flex:none;background:white;padding:10px"><button id="printPreviewLaporan" style="width:100%;padding:13px;background:#0f766e;color:white;border:0;border-radius:9px;font-weight:bold">Simpan / Cetak PDF</button></div>';
+  document.body.appendChild(modal);
+  const frame=modal.querySelector("iframe");frame.srcdoc=html;
   modal.querySelector("#closePreviewLaporan").onclick=()=>modal.remove();
-  modal.querySelector("#printPreviewLaporan").onclick=()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch(e){alert("Tidak dapat membuka cetak PDF: "+e.message);}};
+  modal.querySelector("#printPreviewLaporan").onclick=()=>{
+    const d=window.__laporanKeuanganData;
+    const nama="Laporan-Keuangan-"+String(d.periode||"Laporan").replace(/[^a-zA-Z0-9_-]/g,"-")+".pdf";
+    if(window.BendaharaAndroid&&window.BendaharaAndroid.saveLaporanPDF){window.BendaharaAndroid.saveLaporanPDF(html,nama);return;}
+    try{frame.contentWindow.focus();frame.contentWindow.print();}catch(e){alert("Tidak dapat membuka cetak PDF: "+e.message);}
+  };
 };
 </script>
 </body>
