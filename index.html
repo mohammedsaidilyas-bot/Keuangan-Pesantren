@@ -1837,12 +1837,12 @@ async function muatLaporanPeriodeTerpilih(){
     isi.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:14px"><div class="card"><div class="card-title">Total Pemasukan</div><div class="card-value green">'+fmt(totalMasuk)+'</div></div><div class="card"><div class="card-title">Total Pengeluaran</div><div class="card-value red">'+fmt(totalKeluar)+'</div></div><div class="card"><div class="card-title">Sisa SPP</div><div class="card-value blue">'+fmt(sisaSPP)+'</div></div><div class="card"><div class="card-title">Saldo Kas keseluruhan saat ini</div><div class="card-value blue">'+fmt(saldoKas)+'</div></div></div><h4 style="margin:12px 0 7px">Semua transaksi periode '+periode+'</h4><div style="overflow:auto;border:1px solid #e2e8f0;border-radius:10px"><table style="width:100%;min-width:680px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f1f5f9"><th>No</th><th>Tanggal</th><th>Jenis</th><th>Keterangan / Belanja</th><th>Sumber</th><th>Jumlah</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">Tidak ada transaksi</td></tr>')+'</tbody></table></div><button onclick="simpanLaporanKeuanganKeHP()" style="margin-top:14px;width:100%;padding:13px;background:#0f766e;color:white;border:0;border-radius:10px;font-weight:800">Pratinjau / Simpan PDF</button>';
   }catch(e){loading.style.display="block";loading.textContent="Gagal memuat laporan: "+(e.message||e);}
 }
-function simpanLaporanKeuanganKeHP(){
+window.simpanLaporanKeuanganKeHP = function(){
   const d=window.__laporanKeuanganData;
   if(!d){alert("Data laporan belum siap.");return;}
   tampilkanPreviewLaporanKeuangan();
 }
-function tampilkanPreviewLaporanKeuangan(){
+window.tampilkanPreviewLaporanKeuangan = function(){
   const d=window.__laporanKeuanganData;
   if(!d){alert("Data laporan belum siap.");return;}
   const html=cetakLaporanKeuangan(true);
@@ -1863,7 +1863,7 @@ function tampilkanPreviewLaporanKeuangan(){
     };
   }
 }
-function simpanPreviewLaporanKePDF(){
+window.simpanPreviewLaporanKePDF = function(){
   const d=window.__laporanKeuanganData;
   if(!d){alert("Data laporan belum siap.");return;}
   const html=cetakLaporanKeuangan(true);
@@ -1905,7 +1905,7 @@ function bagikanLaporanPDF(){
   }
   alert("Simpan laporan sebagai PDF terlebih dahulu, lalu bagikan file PDF yang tersimpan.");
 }
-function cetakLaporanKeuangan(returnOnly){
+window.cetakLaporanKeuangan = function(returnOnly){
   const d=window.__laporanKeuanganData; if(!d)return;
   const rows=function(arr,kas){return arr.length?arr.map(function(t,i){return "<tr><td>"+(i+1)+"</td><td>"+tanggalLaporan(t.tanggal)+"</td><td>"+(t.keterangan||"-")+"</td><td>"+rupiah(t.jumlah)+"</td><td>"+(kas?"Kas":(t.periode||d.periode||"-"))+"</td><td>"+(t.catatan||"-")+"</td></tr>"}).join(""):"<tr><td colspan=\"6\">Tidak ada transaksi.</td></tr>"};
   const santriRows=d.santri.map(function(s,i){return "<tr><td>"+(i+1)+"</td><td>"+(s.nis||"-")+"</td><td>"+(s.nama||"-")+"</td><td>"+(s.kelas||"-")+"</td><td>"+(String(s.status||"").toUpperCase()==="LUNAS"?"LUNAS":"BELUM BAYAR")+"</td></tr>"}).join("");
@@ -1974,7 +1974,8 @@ async function muatLaporanPeriodeTerpilih(){
     window.__laporanKeuanganData={periode,transaksi:trans,pemasukan:masuk,pengeluaran:keluar,expSPP,expKas,trPeriode,santri:[],total:0,lunas:0,belum:0,tagihan:0,diterima:masukSPP,tunggakan:0,totalSPP:keluarSPP,totalTransfer,sisaSebelum:Math.max(0,masukSPP-keluarSPP),sisaAkhir:sisaSPP,saldoAwal:0,pemasukanKas,pengeluaranKas,saldoAkhir:saldoKas,saldoKas,tgl:new Date().toLocaleDateString("id-ID")};
     const fmt=n=>rupiah(n),tanggalLaporanLocal=v=>{if(!v)return "-";const x=String(v).trim();let d;if(/^\d{4}-\d{2}-\d{2}T/.test(x)){d=new Date(x);if(!isNaN(d))return String(d.getUTCDate()).padStart(2,"0")+"/"+String(d.getUTCMonth()+1).padStart(2,"0")+"/"+d.getUTCFullYear();}const m=x.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return String(m[1]).padStart(2,"0")+"/"+String(m[2]).padStart(2,"0")+"/"+m[3];d=new Date(x);return isNaN(d)?x:d.toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"});},rows=trans.map((t,i)=>'<tr><td>'+ (i+1)+'</td><td>'+tanggalLaporanLocal(t.tanggal)+'</td><td>'+ (t.jenis||"-")+'</td><td>'+ (t.keterangan||"-")+'</td><td>'+ (t.sumber||"-")+'</td><td style="text-align:right">'+fmt(t.jumlah)+'</td></tr>').join("");
     loading.style.display="none";isi.style.display="block";document.getElementById("laporanKeuanganSub").textContent="Periode "+periode+" • "+trans.length+" transaksi tercatat";
-    isi.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:14px"><div class="card"><div class="card-title">Total Pemasukan</div><div class="card-value green">'+fmt(totalMasuk)+'</div></div><div class="card"><div class="card-title">Total Pengeluaran</div><div class="card-value red">'+fmt(totalKeluar)+'</div></div><div class="card"><div class="card-title">Sisa SPP</div><div class="card-value blue">'+fmt(sisaSPP)+'</div></div><div class="card"><div class="card-title">Saldo Kas keseluruhan saat ini</div><div class="card-value blue">'+fmt(saldoKas)+'</div></div></div><h4 style="margin:12px 0 7px">Semua transaksi periode '+periode+'</h4><div style="overflow:auto;border:1px solid #e2e8f0;border-radius:10px"><table style="width:100%;min-width:680px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f1f5f9"><th>No</th><th>Tanggal</th><th>Jenis</th><th>Keterangan / Belanja</th><th>Sumber</th><th>Jumlah</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">Tidak ada transaksi</td></tr>')+'</tbody></table></div><button onclick="simpanLaporanKeuanganKeHP()" style="margin-top:14px;width:100%;padding:13px;background:#0f766e;color:white;border:0;border-radius:10px;font-weight:800">Pratinjau / Simpan PDF</button>';
+    isi.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:14px"><div class="card"><div class="card-title">Total Pemasukan</div><div class="card-value green">'+fmt(totalMasuk)+'</div></div><div class="card"><div class="card-title">Total Pengeluaran</div><div class="card-value red">'+fmt(totalKeluar)+'</div></div><div class="card"><div class="card-title">Sisa SPP</div><div class="card-value blue">'+fmt(sisaSPP)+'</div></div><div class="card"><div class="card-title">Saldo Kas keseluruhan saat ini</div><div class="card-value blue">'+fmt(saldoKas)+'</div></div></div><h4 style="margin:12px 0 7px">Semua transaksi periode '+periode+'</h4><div style="overflow:auto;border:1px solid #e2e8f0;border-radius:10px"><table style="width:100%;min-width:680px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f1f5f9"><th>No</th><th>Tanggal</th><th>Jenis</th><th>Keterangan / Belanja</th><th>Sumber</th><th>Jumlah</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">Tidak ada transaksi</td></tr>')+'</tbody></table></div><button id="btnPratinjauLaporanKeuangan" type="button" style="margin-top:14px;width:100%;padding:13px;background:#0f766e;color:white;border:0;border-radius:10px;font-weight:800;cursor:pointer;position:relative;z-index:5">Pratinjau / Simpan PDF</button>';
+    const previewBtn=document.getElementById("btnPratinjauLaporanKeuangan");if(previewBtn){previewBtn.disabled=false;previewBtn.addEventListener("click",function(ev){ev.preventDefault();ev.stopPropagation();try{window.simpanLaporanKeuanganKeHP();}catch(err){console.error("Preview laporan gagal:",err);alert("Pratinjau gagal: "+(err.message||err));}});}
   }catch(e){loading.style.display="block";loading.textContent="Gagal memuat laporan: "+(e.message||e);}
 }
 
