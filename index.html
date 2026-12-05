@@ -1812,7 +1812,7 @@ async function bukaLaporanPengeluaran(){
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center"><div style="font-size:13px;font-weight:700;color:#475569">Filter tanggal:</div><input id="laporanPengeluaranMulai" onchange="renderLaporanPengeluaran()" type="date" style="flex:1;min-width:180px;border:1px solid #d1d5db;border-radius:12px;padding:12px;background:white"><span style="color:#64748b">s/d</span><input id="laporanPengeluaranSampai" onchange="renderLaporanPengeluaran()" type="date" style="flex:1;min-width:180px;border:1px solid #d1d5db;border-radius:12px;padding:12px;background:white"><button onclick="resetFilterLaporanPengeluaran()" style="border:0;background:#f1f5f9;color:#334155;padding:12px 15px;border-radius:12px;font-weight:700">Reset</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 16px"><button onclick="setPeriodeLaporanPengeluaran('bulan')" style="border:0;background:#ecfdf5;color:#047857;padding:9px 13px;border-radius:10px;font-weight:700">Bulan Ini</button><button onclick="setPeriodeLaporanPengeluaran('bulanLalu')" style="border:0;background:#eff6ff;color:#1d4ed8;padding:9px 13px;border-radius:10px;font-weight:700">Bulan Lalu</button><button onclick="setPeriodeLaporanPengeluaran('tahun')" style="border:0;background:#fef3c7;color:#92400e;padding:9px 13px;border-radius:10px;font-weight:700">Tahun Ini</button></div>
     <div id="laporanPengeluaranLoading" class="loading">Memuat laporan pengeluaran...</div><div id="laporanPengeluaranIsi" style="display:none"></div></div></div>`;
   document.body.appendChild(modal);
-  try{ const response=await fetch(API_URL+"?action=getPengeluaranTerbaru&_="+Date.now(),{cache:"no-store"}); const data=await response.json(); if(!data.success) throw new Error(data.message||"Gagal mengambil pengeluaran"); window.dataLaporanPengeluaran=data.transaksi||[]; document.getElementById("laporanPengeluaranLoading").style.display="none"; document.getElementById("laporanPengeluaranIsi").style.display="block"; renderLaporanPengeluaran(); }
+  try{ const response=await fetch(API_URL+"?action=getPengeluaranTerbaru&_="+Date.now(),{cache:"no-store"}); const data=await response.json(); if(!data.success) throw new Error(data.message||"Gagal mengambil pengeluaran"); window.dataLaporanPengeluaran=data.transaksi||[]; document.getElementById("laporanPengeluaranLoading").style.display="none"; document.getElementById("laporanPengeluaranIsi").style.display="block"; setPeriodeLaporanPengeluaran("bulan"); }
   catch(e){ document.getElementById("laporanPengeluaranLoading").textContent="Laporan pengeluaran belum dapat dimuat."; console.error(e); }
 }
 function setPeriodeLaporanPengeluaran(mode){
@@ -1826,10 +1826,27 @@ function setPeriodeLaporanPengeluaran(mode){
   renderLaporanPengeluaran();
 }
 function resetFilterLaporanPengeluaran(){ document.getElementById("laporanPengeluaranFilter").value="SEMUA"; document.getElementById("laporanPengeluaranCari").value=""; document.getElementById("laporanPengeluaranMulai").value=""; document.getElementById("laporanPengeluaranSampai").value=""; renderLaporanPengeluaran(); }
+function tanggalPengeluaranISO(v){
+  if(!v)return "";
+  const x=String(v).trim();
+  let m=x.match(/^(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{4})$/);
+  if(m)return m[3]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[1]).padStart(2,"0");
+  m=x.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+  if(m)return m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");
+  const d=new Date(x);
+  if(isNaN(d.getTime()))return "";
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
 function renderLaporanPengeluaran(){
   const all=window.dataLaporanPengeluaran||[]; const filter=(document.getElementById("laporanPengeluaranFilter")?.value||"SEMUA").toUpperCase(); const cari=(document.getElementById("laporanPengeluaranCari")?.value||"").toLowerCase().trim(); const mulai=document.getElementById("laporanPengeluaranMulai")?.value||""; const sampai=document.getElementById("laporanPengeluaranSampai")?.value||"";
   const tanggalTidakValid=mulai&&sampai&&mulai>sampai;
-  const data=tanggalTidakValid?[]:all.filter(t=>{const sumber=String(t.sumber||"").toUpperCase(); const teks=(String(t.tanggal||"")+" "+String(t.keterangan||"")+" "+String(t.catatan||"")).toLowerCase(); const tanggal=String(t.tanggal||"").trim(); const tanggalOk=(!mulai||tanggal>=mulai)&&(!sampai||tanggal<=sampai); return (filter==="SEMUA"||sumber===filter)&&(!cari||teks.includes(cari))&&tanggalOk;});
+  const data=tanggalTidakValid?[]:all.filter(t=>{
+    const sumber=String(t.sumber||"").toUpperCase();
+    const teks=(String(t.tanggal||"")+" "+String(t.keterangan||"")+" "+String(t.catatan||"")).toLowerCase();
+    const tanggal=tanggalPengeluaranISO(t.tanggal);
+    const tanggalOk=!!tanggal&&(!mulai||tanggal>=mulai)&&(!sampai||tanggal<=sampai);
+    return (filter==="SEMUA"||sumber===filter)&&(!cari||teks.includes(cari))&&tanggalOk;
+  });
   const total=data.reduce((n,t)=>n+Number(t.jumlah||0),0); const totalSPP=data.filter(t=>String(t.sumber||"").toUpperCase()==="SPP").reduce((n,t)=>n+Number(t.jumlah||0),0); const totalKas=data.filter(t=>String(t.sumber||"").toUpperCase()==="KAS").reduce((n,t)=>n+Number(t.jumlah||0),0);
   let rows=""; data.forEach((t,i)=>{ rows+=`<tr><td style="padding:11px 12px;border-top:1px solid #f1f5f9">${i+1}</td><td style="padding:11px 12px;border-top:1px solid #f1f5f9">${t.tanggal||"-"}</td><td style="padding:11px 12px;border-top:1px solid #f1f5f9"><strong>${t.keterangan||"Pengeluaran"}</strong>${t.catatan?'<div style="font-size:12px;color:#64748b;margin-top:3px">'+t.catatan+"</div>":""}</td><td style="padding:11px 12px;border-top:1px solid #f1f5f9"><span style="padding:5px 9px;border-radius:999px;font-size:12px;font-weight:700;background:${String(t.sumber||"").toUpperCase()==="SPP"?"#dcfce7":"#dbeafe"};color:${String(t.sumber||"").toUpperCase()==="SPP"?"#166534":"#1d4ed8"}">${t.sumber||"-"}</span></td><td style="padding:11px 12px;border-top:1px solid #f1f5f9;text-align:right;color:#dc2626;font-weight:800">${rupiah(t.jumlah)}</td></tr>`; });
   const periodeInfo=tanggalTidakValid?"⚠️ Tanggal mulai tidak boleh lebih besar dari tanggal sampai":((mulai||sampai)?("Periode: "+(mulai?mulai.split("-").reverse().join("/"):"awal")+(sampai?" s/d "+sampai.split("-").reverse().join("/"):"")):"Semua periode");
