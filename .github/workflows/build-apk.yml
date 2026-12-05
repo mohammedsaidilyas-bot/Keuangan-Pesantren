@@ -47,15 +47,15 @@ jobs:
 
           "$BUILD_TOOLS/zipalign" -f 4             app/build/outputs/apk/release/app-release-unsigned.apk             app/build/outputs/apk/release/keuangan-pesantren-aligned.apk
 
-          "$BUILD_TOOLS/apksigner" sign             --ks keuangan-pesantren-release.jks             --ks-key-alias keuangan             --ks-pass pass:android             --key-pass pass:android             --out app/build/outputs/apk/release/Keuangan-Pesantren.apk             app/build/outputs/apk/release/keuangan-pesantren-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign             --ks keuangan-pesantren-release.jks             --ks-key-alias keuangan             --ks-pass pass:android             --key-pass pass:android             --out app/build/outputs/apk/release/Bendahara-PPFHA.apk             app/build/outputs/apk/release/keuangan-pesantren-aligned.apk
 
-          "$BUILD_TOOLS/apksigner" verify             --verbose             app/build/outputs/apk/release/Keuangan-Pesantren.apk
+          "$BUILD_TOOLS/apksigner" verify             --verbose             app/build/outputs/apk/release/Bendahara-PPFHA.apk
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
           name: Keuangan-Pesantren-APK
-          path: app/build/outputs/apk/release/Keuangan-Pesantren.apk
+          path: app/build/outputs/apk/release/Bendahara-PPFHA.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -65,15 +65,15 @@ jobs:
         run: |
           TAG="v1.0.0"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG"             --title "Bendahara v1.0.0"             --notes "APK Bendahara / Keuangan Pesantren. Build dengan penyimpanan PDF langsung ke Download/Bendahara."
-          gh release upload "$TAG" app/build/outputs/apk/release/Keuangan-Pesantren.apk --clobber
+          gh release upload "$TAG" app/build/outputs/apk/release/Bendahara-PPFHA.apk --clobber
 
       - name: Publish APK to GitHub Pages
         run: |
           mkdir -p downloads
-          cp app/build/outputs/apk/release/Keuangan-Pesantren.apk downloads/Keuangan-Pesantren.apk
+          cp app/build/outputs/apk/release/Bendahara-PPFHA.apk downloads/Bendahara-PPFHA.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add downloads/Keuangan-Pesantren.apk
+          git add downloads/Bendahara-PPFHA.apk
           if git diff --cached --quiet; then
             echo "APK Pages copy unchanged"
           else
