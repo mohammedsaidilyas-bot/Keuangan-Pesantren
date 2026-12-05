@@ -1829,11 +1829,19 @@ async function muatLaporanPeriodeTerpilih(){
     const urls=[
       API_URL+"?action=PK_getArchive&sheet=keuangan&month="+encodeURIComponent(periode)+"&_="+Date.now(),
       API_URL+"?action=getKasPondok&_="+Date.now(),
-      API_URL+"?action=getTransferSPP&_="+Date.now()
+      API_URL+"?action=getTransferSPP&_="+Date.now(),
+      API_URL+"?action=getStatusPembayaran&_="+Date.now(),
+      API_URL+"?action=getDashboardKeuangan&_="+Date.now()
     ];
     const responses=await Promise.all(urls.map(u=>fetch(u,{cache:"no-store"})));
     const data=await Promise.all(responses.map(x=>x.json()));
     if(!data[0].success)throw new Error(data[0].message||"Arsip transaksi tidak dapat dibaca");
+    const statusData=data[3]||{},dashData=data[4]||{};
+    const santri=Array.isArray(statusData.data)?statusData.data.filter(s=>String(s.nis||"").trim()||String(s.nama||"").trim()):[];
+    const tarifSPP=150000,totalSantri=santri.length;
+    const lunas=santri.filter(s=>String(s.status||"").trim().toLowerCase()==="lunas").length;
+    const belumBayar=Math.max(0,totalSantri-lunas),totalTagihan=totalSantri*tarifSPP;
+    const totalDiterima=Math.abs(Number(dashData.sppMasuk||0)),jumlahBelumTerbayar=Math.max(0,totalTagihan-totalDiterima);
     const raw=Array.isArray(data[0].archive?.transaksi)?data[0].archive.transaksi:[];
     const norm=v=>String(v??"").normalize("NFKC").toLowerCase().trim();
     const money=v=>Math.abs(Number(typeof v==="number"?v:String(v??"").replace(/[^0-9.-]/g,""))||0);
@@ -1884,8 +1892,8 @@ async function muatLaporanPeriodeTerpilih(){
     }).map((t,i)=>({no:i+1,tanggal:pick(t,["tanggal","Tanggal","date"]),keterangan:pick(t,["keterangan","Keterangan"])||"Transfer SPP ke Kas",jumlah:money(pick(t,["jumlah","Jumlah","nominal"])),periode:pick(t,["periode","Priode","priode"])||periode,catatan:pick(t,["catatan","Catatan"]),sumber:"SPP ke Kas"}));
     const totalTransfer=transfers.reduce((n,t)=>n+t.jumlah,0);
     const kas=data[1]||{},saldoKas=money(kas.saldoKas??kas.saldo??kas.sisaKas);
-    const dash=window.dashboardKeuangan||{};
-    const sppDiterima=money(dash.sppMasuk);
+    const dash=window.dashboardKeuangan||dashData||{};
+    const sppDiterima=totalDiterima;
     const pengeluaranSPP=expSPP.reduce((n,t)=>n+t.jumlah,0);
     const sisaSebelum=Math.max(0,sppDiterima-pengeluaranSPP);
     const sisaSesudah=Math.max(0,sisaSebelum-totalTransfer);
@@ -1898,13 +1906,13 @@ async function muatLaporanPeriodeTerpilih(){
     const transactionRows=(arr)=>arr.map((t,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(dateText(t.tanggal))+'</td><td>'+esc(t.keterangan||"-")+'</td><td class="num">'+fmt(t.jumlah)+'</td><td>'+esc(t.periode||periode)+'</td><td>'+esc(t.catatan||"-")+'</td></tr>').join("");
     window.__laporanKeuanganData={
       periode,transaksi:tx,pemasukan:income,pengeluaran:expenses,expSPP,expKas,trPeriode:transfers,
-      santri:[],total:dash.totalSantri??dash.total??null,lunas:dash.lunas??null,belum:dash.belumBayar??null,
-      tagihan:dash.totalTagihan??null,diterima:sppDiterima,tunggakan:dash.tunggakan??null,
+      santri,total:totalSantri,lunas,belum:belumBayar,
+      tagihan:totalTagihan,diterima:sppDiterima,tunggakan:jumlahBelumTerbayar,
       totalSPP:pengeluaranSPP,totalTransfer,sisaSebelum,sisaAkhir:sisaSesudah,
       saldoAwal:null,pemasukanKas,pengeluaranKas,saldoAkhir:saldoKas,saldoKas,
       totalMasuk,totalKeluar,tgl:new Date().toLocaleDateString("id-ID")
     };
-    const statRows=[["Total santri",dash.totalSantri??dash.total??"Data tidak tersedia"],["Sudah LUNAS",dash.lunas??"Data tidak tersedia"],["Belum bayar",dash.belumBayar??"Data tidak tersedia"],["Total tagihan SPP",dash.totalTagihan!=null?fmt(dash.totalTagihan):"Data tidak tersedia"],["SPP benar-benar diterima",fmt(sppDiterima)],["Tunggakan",dash.tunggakan!=null?fmt(dash.tunggakan):"Data tidak tersedia"]];
+    const statRows=[["Total santri",totalSantri],["Sudah LUNAS",lunas],["Belum bayar",belumBayar],["Total tagihan SPP ("+totalSantri+" × Rp150.000)",fmt(totalTagihan)],["SPP benar-benar diterima",fmt(sppDiterima)],["Jumlah belum terbayar",fmt(jumlahBelumTerbayar)]];
     const simpleTable=(heads,body)=>'<div class="report-table-wrap"><table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>';
     const empty=(n)=>'<tr><td colspan="'+n+'" class="empty">Tidak ada transaksi</td></tr>';
     const makeRows=(arr)=>transactionRows(arr)||empty(6);
@@ -1913,7 +1921,7 @@ async function muatLaporanPeriodeTerpilih(){
     const report='<div class="report-page"><header class="report-head"><h2>LAPORAN KEUANGAN PESANTREN</h2><b>Pondok Pesantren Fathul Huda Al Qorrobiyah</b><p>Periode: '+esc(periode)+' &nbsp; • &nbsp; Tanggal laporan: '+esc(new Date().toLocaleDateString("id-ID"))+'</p></header>'+
       '<section><h3>A. RINGKASAN KEUANGAN</h3><div class="summary-grid">'+summary("SPP Diterima",fmt(sppDiterima))+summary("Pengeluaran SPP",fmt(pengeluaranSPP))+summary("Sisa SPP Sebelum Transfer",fmt(sisaSebelum))+summary("Transfer SPP → Kas",fmt(totalTransfer))+summary("Sisa SPP Setelah Transfer",fmt(sisaSesudah))+summary("Saldo Kas keseluruhan saat ini",fmt(saldoKas))+'</div></section>'+
       '<section><h3>B. STATUS PEMBAYARAN SPP</h3>'+simpleTable(["Uraian","Jumlah"],statRows.map(x=>'<tr><td>'+esc(x[0])+'</td><td>'+esc(x[1])+'</td></tr>').join(""))+'</section>'+
-      '<section><h3>C. RINCIAN SANTRI</h3>'+simpleTable(["No","NIS","Nama","Kelas","Status"],empty(5))+'</section>'+
+      '<section><h3>C. RINCIAN SANTRI</h3>'+simpleTable(["No","NIS","Nama","Kelas","Status"],santri.length?santri.map((s,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(s.nis||"-")+'</td><td>'+esc(s.nama||"-")+'</td><td>'+esc(s.kelas||"-")+'</td><td>'+esc(s.status||"BELUM BAYAR")+'</td></tr>').join(""):empty(5))+'</section>'+
       '<section><h3>D. RINCIAN PENGELUARAN SPP</h3>'+simpleTable(["No","Tanggal","Keterangan","Jumlah","Periode","Catatan"],makeRows(expSPP))+'</section>'+
       '<section><h3>E. TRANSFER SPP → KAS</h3>'+simpleTable(["No","Tanggal","Keterangan","Jumlah","Periode","Catatan"],transfers.length?transfers.map((t,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(dateText(t.tanggal))+'</td><td>'+esc(t.keterangan)+'</td><td class="num">'+fmt(t.jumlah)+'</td><td>'+esc(t.periode)+'</td><td>'+esc(t.catatan||"-")+'</td></tr>').join(""):empty(6))+'</section>'+
       '<section><h3>F. REKAP KAS PONDOK</h3>'+simpleTable(["Komponen","Jumlah"],'<tr><td>Pemasukan Kas</td><td>'+fmt(pemasukanKas)+'</td></tr><tr><td>Transfer SPP → Kas</td><td>'+fmt(totalTransfer)+'</td></tr><tr><td>Pengeluaran Kas</td><td>'+fmt(pengeluaranKas)+'</td></tr><tr><td><b>Saldo Kas keseluruhan saat ini</b></td><td><b>'+fmt(saldoKas)+'</b></td></tr>')+'</section>'+
