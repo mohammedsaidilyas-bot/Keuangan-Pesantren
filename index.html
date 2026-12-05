@@ -1948,7 +1948,17 @@ async function bukaLaporanKeuanganPDF(){
     const tagihan=total*150000, diterima=Number(dash.sppMasuk||0), tunggakan=Math.max(0,tagihan-diterima);
     const semuaExp=(exp&&exp.success&&Array.isArray(exp.transaksi))?exp.transaksi:[];
     const expSPP=semuaExp.filter(t=>{const sumber=String(t.sumber??t.Sumber??t.sumberDana??"").toUpperCase().trim();const p=normalisasiPeriodeLaporan(t.periode??t.Priode??t.priode);return (sumber==="SPP"||sumber.startsWith("SPP ")||sumber.includes("DANA SPP"))&&(!p||!pnorm||p===pnorm||p.includes(pnorm)||pnorm.includes(p));});
-    const expKas=semuaExp.filter(t=>String(t.sumber??t.Sumber??"").toUpperCase().trim()==="KAS");
+    // Filter pengeluaran kas berdasarkan bulan dan tahun pada tanggal transaksi.
+    const kunciPeriode=periodeKeBulanTahun(periode);
+    const expKas=semuaExp.filter(t=>{
+      const sumber=String(t.sumber??t.Sumber??t.sumberDana??"").toUpperCase().trim();
+      if(sumber!=="KAS") return false;
+      const tgl=t.tanggal??t.Tanggal??t.tgl??t.date;
+      const kunciTanggal=tanggalKeBulanTahun(tgl);
+      if(kunciTanggal&&kunciPeriode) return kunciTanggal===kunciPeriode;
+      const p=normalisasiPeriodeLaporan(t.periode??t.Priode??t.priode);
+      return !p||!pnorm||p===pnorm||p.includes(pnorm)||pnorm.includes(p);
+    });
     const angkaLaporan=v=>{if(typeof v==="number")return Math.abs(v);const n=Number(String(v??"").replace(/[^0-9,-]/g,"").replace(/,/g,""));return Number.isFinite(n)?Math.abs(n):0;};
     const totalAgregat=dash.pengeluaranSPP??dash.totalPengeluaranSPP??ring?.pengeluaranSPP??ring?.totalPengeluaranSPP??ring?.totalPengeluaranSpp??ring?.pengeluaranSpp??ring?.pengeluaran_spp??ring?.total_pengeluaran_spp;
     const totalSPPDashboard=window.pengeluaranSPPDashboard;
@@ -1957,7 +1967,7 @@ async function bukaLaporanKeuanganPDF(){
     const trPeriode=transfers.filter(t=>{const p=normalisasiPeriodeLaporan(t.periode??t.Priode??t.priode);return !p||p===pnorm;});
     const totalTransfer=trPeriode.reduce((n,t)=>n+Number(t.jumlah||0),0);
     const sisaSebelum=Math.max(0,diterima-totalSPP), sisaAkhir=Math.max(0,sisaSebelum-totalTransfer);
-    const saldoAwal=5918000, pemasukanKas=1008000, pengeluaranKas=445000, saldoAkhir=saldoAwal+pemasukanKas-pengeluaranKas;
+    const saldoAwal=5918000, pemasukanKas=1008000, pengeluaranKas=expKas.reduce((n,t)=>n+angkaLaporan(t.jumlah??t.Jumlah??t.nominal??t.Nominal),0), saldoAkhir=saldoAwal+pemasukanKas-pengeluaranKas;
     const tgl=new Date().toLocaleDateString("id-ID",{day:"2-digit",month:"long",year:"numeric"});
     window.__laporanKeuanganData={periode,santri,expSPP,expKas,trPeriode,total,lunas,belum,tagihan,diterima,tunggakan,totalSPP,totalTransfer,sisaSebelum,sisaAkhir,saldoAwal,pemasukanKas,pengeluaranKas,saldoAkhir,tgl};
     const isi=document.getElementById("laporanKeuanganIsi");
@@ -2019,6 +2029,25 @@ function simpanPreviewLaporanKePDF(){
       }
     },500);
   }
+}
+function periodeKeBulanTahun(v){
+  const x=String(v||"").toLowerCase().trim();
+  const bulan={januari:"01",jan:"01",februari:"02",feb:"02",maret:"03",mar:"03",april:"04",apr:"04",mei:"05",juni:"06",jun:"06",juli:"07",jul:"07",agustus:"08",agu:"08",agst:"08",september:"09",sep:"09",oktober:"10",okt:"10",november:"11",nov:"11",desember:"12",des:"12"};
+  const m=x.match(/(januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|agst|september|sep|oktober|okt|november|nov|desember|des)[a-z]*/);
+  if(!m)return "";
+  const th=(x.match(/20\\d{2}/)||[])[0]||String(new Date().getFullYear());
+  return th+"-"+(bulan[m[1]]||"");
+}
+function tanggalKeBulanTahun(v){
+  if(!v)return "";
+  if(v instanceof Date&&!isNaN(v))return v.getFullYear()+"-"+String(v.getMonth()+1).padStart(2,"0");
+  const x=String(v).trim();
+  let m=x.match(/^(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{4})/);
+  if(m)return m[3]+"-"+String(m[2]).padStart(2,"0");
+  m=x.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+  if(m)return m[1]+"-"+String(m[2]).padStart(2,"0");
+  const d=new Date(x);
+  return isNaN(d.getTime())?"":d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
 }
 function normalisasiPeriodeLaporan(v){return String(v||"").toLowerCase().replace(/\s+/g," ").trim();}
 function tanggalLaporan(v){if(!v)return "-";const d=new Date(v);return isNaN(d.getTime())?String(v):d.toLocaleDateString("id-ID");}
