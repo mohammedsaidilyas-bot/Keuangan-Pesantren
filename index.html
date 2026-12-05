@@ -1871,12 +1871,7 @@ async function muatLaporanPeriodeTerpilih(){
       m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return new Date(+m[3],+m[2]-1,+m[1]);
       const d=new Date(s);return isNaN(d)?null:d;
     };
-    const tx=rows.filter(t=>{
-      const d=parseDate(t.tanggal);
-      if(d&&!isNaN(d))return d.getFullYear()===targetYear&&d.getMonth()+1===targetMonth;
-      const p=norm(t.periode);
-      return p===norm(periode)||p===norm(periode).replace(/^\d{4}-/,"");
-    });
+    const tx=rows; // PK_getArchive sudah mengembalikan arsip untuk periode yang dipilih; jangan buang baris hanya karena format tanggal/periode berbeda.
     const isExpense=t=>norm(t.jenis).includes("pengeluaran")||norm(t.jenis).includes("belanja")||norm(t.jenis)==="expense";
     const isIncome=t=>norm(t.jenis).includes("pemasukan")||norm(t.jenis).includes("pendapatan")||norm(t.jenis)==="income";
     const isSPP=t=>norm(t.sumber).includes("spp");
