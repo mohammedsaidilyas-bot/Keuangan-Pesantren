@@ -1932,7 +1932,8 @@ async function muatLaporanPeriodeTerpilih(){
     document.getElementById("laporanKeuanganSub").textContent="Periode "+periode+" • "+tx.length+" transaksi tercatat";
     isi.innerHTML=style+'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+
       '<div class="card" style="flex:1;min-width:130px"><div class="card-title">Total Pemasukan</div><div class="card-value green">'+fmt(totalMasuk)+'</div></div>'+
-      '<div class="card" style="flex:1;min-width:130px"><div class="card-title">Total Pengeluaran</div><div class="card-value red">'+fmt(totalKeluar)+'</div></div>'+
+      '<div class="card" style="flex:1;min-width:130px"><div class="card-title">Total Pengeluaran SPP</div><div class="card-value red">'+fmt(pengeluaranSPP)+'</div></div>'+
+      '<div class="card" style="flex:1;min-width:130px"><div class="card-title">Total Pengeluaran Kas</div><div class="card-value red">'+fmt(pengeluaranKas)+'</div></div>'+
       '<div class="card" style="flex:1;min-width:130px"><div class="card-title">Sisa SPP</div><div class="card-value blue">'+fmt(sisaSesudah)+'</div></div>'+
       '<div class="card" style="flex:1;min-width:130px"><div class="card-title">Saldo Kas saat ini</div><div class="card-value blue">'+fmt(saldoKas)+'</div></div></div>'+
       '<div style="border:1px solid #dbe4e8;border-radius:10px;overflow:auto;max-height:48vh"><div class="report-page">'+report.replace('<div class="report-page">','').replace(/<\/div>$/,'')+'</div></div>'+
