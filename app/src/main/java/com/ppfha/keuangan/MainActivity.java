@@ -113,14 +113,14 @@ public class MainActivity extends Activity {
 
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                if ("bendahara".equals(selectedRole) && url != null && url.startsWith("https://mohammedsaidilyas-bot.github.io/Keuangan-Pesantren/")) {
+                if ("bendahara".equals(selectedRole) && url != null && url.startsWith("https://keuangan-pesantren-eight.vercel.app/")) {
                     // Jangan menimpa fungsi dashboard dari index.html; biarkan sistem web memakai ringkasan asli.
 
                 }
                 if ("bendahara".equals(selectedRole) && url != null && url.startsWith("https://spp-pesantren-zeta.vercel.app/")) {
                     view.evaluateJavascript("(function(){if(document.getElementById('ppfha-menu-keuangan'))return;var b=document.createElement('button');b.id='ppfha-menu-keuangan';b.textContent='⌂ Beranda Bendahara';b.setAttribute('style','position:fixed;z-index:2147483647;right:12px;top:12px;background:#064e3b;color:white;border:2px solid #a7f3d0;border-radius:14px;padding:11px 14px;font:700 12px Arial;box-shadow:0 4px 14px #0005;');b.onclick=function(){if(window.BendaharaAndroid)BendaharaAndroid.openHome();};document.body.appendChild(b);})();", null);
                 }
-                if ("laporan".equals(pendingFinanceAction) && url != null && url.startsWith("https://mohammedsaidilyas-bot.github.io/Keuangan-Pesantren/")) {
+                if ("laporan".equals(pendingFinanceAction) && url != null && url.startsWith("https://keuangan-pesantren-eight.vercel.app/")) {
                     pendingFinanceAction = "";
                     view.postDelayed(() -> view.evaluateJavascript("(function(){if(typeof bukaLaporanKeuanganPDF==='function')bukaLaporanKeuanganPDF();})()", null), 700);
                 }
@@ -262,7 +262,7 @@ public class MainActivity extends Activity {
 
     private void bukaHalamanKeuangan() {
         selectedRole = "bendahara";
-        webView.loadUrl("https://mohammedsaidilyas-bot.github.io/Keuangan-Pesantren/");
+        webView.loadUrl("https://keuangan-pesantren-eight.vercel.app/");
     }
 
     private void bukaLaporanKeuangan() {
@@ -506,7 +506,7 @@ public class MainActivity extends Activity {
             });
 
             printWebView.loadDataWithBaseURL(
-                    "https://mohammedsaidilyas-bot.github.io/Keuangan-Pesantren/",
+                    "https://keuangan-pesantren-eight.vercel.app/",
                     html, "text/html", "UTF-8", null);
         } catch (Exception e) {
             Toast.makeText(this, "Gagal menyiapkan PDF: " + e.getMessage(),
