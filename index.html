@@ -1947,7 +1947,15 @@ async function bukaLaporanKeuanganPDF(){
     const total=santri.length, lunas=santri.filter(s=>String(s.status||"").toUpperCase()==="LUNAS").length, belum=Math.max(0,total-lunas);
     const tagihan=total*150000, diterima=Number(dash.sppMasuk||0), tunggakan=Math.max(0,tagihan-diterima);
     const semuaExp=(exp&&exp.success&&Array.isArray(exp.transaksi))?exp.transaksi:[];
-    const expSPP=semuaExp.filter(t=>{const sumber=String(t.sumber??t.Sumber??t.sumberDana??"").toUpperCase().trim();const p=normalisasiPeriodeLaporan(t.periode??t.Priode??t.priode);return (sumber==="SPP"||sumber.startsWith("SPP ")||sumber.includes("DANA SPP"))&&(!p||!pnorm||p===pnorm||p.includes(pnorm)||pnorm.includes(p));});
+    const expSPP=semuaExp.filter(t=>{
+      const sumber=String(t.sumber??t.Sumber??t.sumberDana??"").toUpperCase().trim();
+      if(!(sumber==="SPP"||sumber.startsWith("SPP ")||sumber.includes("DANA SPP"))) return false;
+      const tgl=t.tanggal??t.Tanggal??t.tgl??t.date;
+      const kunciTanggal=tanggalKeBulanTahun(tgl);
+      if(kunciTanggal&&kunciPeriode) return kunciTanggal===kunciPeriode;
+      const p=normalisasiPeriodeLaporan(t.periode??t.Priode??t.priode);
+      return !p||!pnorm||p===pnorm||p.includes(pnorm)||pnorm.includes(p);
+    });
     // Filter pengeluaran kas berdasarkan bulan dan tahun pada tanggal transaksi.
     const kunciPeriode=periodeKeBulanTahun(periode);
     const expKas=semuaExp.filter(t=>{
