@@ -509,7 +509,7 @@
     <nav class="mobile-bottom-nav" aria-label="Navigasi utama HP">
       <button class="mobile-nav-item active" onclick="loadDashboard()"><span>⌂</span><small>Beranda</small></button>
       <button class="mobile-nav-item" onclick="bukaDaftarSantri()"><span>♟</span><small>Santri</small></button>
-      <button class="mobile-nav-item" onclick="bukaMenuTransaksiHP()"><span>☷</span><small>Transaksi</small></button>
+      <button class="mobile-nav-item" type="button" onclick="window.bukaMenuTransaksiHP(event)"><span>☷</span><small>Transaksi</small></button>
       <button class="mobile-nav-item" onclick="bukaLaporanPengeluaran()"><span>▤</span><small>Laporan</small></button>
       <button class="mobile-nav-item" onclick="bukaPengaturanHP()"><span>⚙</span><small>Pengaturan</small></button>
     </nav>
@@ -543,7 +543,7 @@
       </div>
     </div>
 
-    <div class="section legacy-menu-section">
+    <div id="mobileTransactionMenu" class="section legacy-menu-section">
 
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">
         <div>
@@ -607,7 +607,7 @@
         <div class="arrow">›</div>
       </div>
 
-      <div class="menu" onclick="bukaPengeluaranTerbaru()" style="cursor:pointer;">
+      <div class="menu" role="button" tabindex="0" onclick="event.preventDefault();event.stopPropagation();window.bukaPengeluaranTerbaru()" style="cursor:pointer;touch-action:manipulation;position:relative;z-index:2;">
         <div class="menu-left">
           <div class="icon">📋</div>
 
@@ -676,6 +676,15 @@
 
   }
 
+
+  window.bukaMenuTransaksiHP = function(event){
+    if(event){event.preventDefault();event.stopPropagation();}
+    const target=document.getElementById("mobileTransactionMenu");
+    if(target){target.scrollIntoView({behavior:"smooth",block:"start"});}
+    document.querySelectorAll(".mobile-nav-item").forEach(el=>el.classList.remove("active"));
+    const nav=Array.from(document.querySelectorAll(".mobile-nav-item")).find(el=>el.textContent.includes("Transaksi"));
+    if(nav)nav.classList.add("active");
+  };
 
   async function loadDashboard() {
     
@@ -1374,7 +1383,7 @@ function renderDaftarSantri(){
 async function bukaPengeluaranTerbaru() {
   try {
     const response = await fetch(
-      API_URL + "?action=getSemuaPengeluaranLaporan&_=" + Date.now()
+      API_URL + "?action=getPengeluaranTerbaru&_=" + Date.now()
     );
 
     const data = await response.json();
