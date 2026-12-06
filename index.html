@@ -1655,7 +1655,7 @@ async function bukaLaporanPengeluaran(){
       return {tanggal:pick(t,["tanggal","Tanggal","date","Date"]),keterangan:pick(t,["keterangan","Keterangan","uraian","Uraian","namaBarang","Nama Barang","nama_barang"])||"Pengeluaran",catatan:pick(t,["catatan","Catatan","note","Note"]),sumber:source,jumlah:Math.abs(Number(String(pick(t,["jumlah","Jumlah","nominal","Nominal","total","Total"])).replace(/[^0-9-]/g,""))||0)};
     });
     const seen=new Set();window.dataLaporanPengeluaran=normalized.filter(t=>{const rawDate=String(t.tanggal||"").trim();let dateKey=rawDate;const iso=rawDate.match(/^(\d{4})-(\d{2})-(\d{2})T/);if(iso){const d=new Date(rawDate);if(!isNaN(d))dateKey=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}else{const dmy=rawDate.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(dmy)dateKey=dmy[3]+"-"+String(dmy[2]).padStart(2,"0")+"-"+String(dmy[1]).padStart(2,"0");}const k=[dateKey,String(t.keterangan).toLowerCase().trim(),String(t.catatan).toLowerCase().trim(),t.jumlah,String(t.sumber).toLowerCase()].join("|");if(seen.has(k))return false;seen.add(k);return true;});
-    document.getElementById("laporanPengeluaranLoading").style.display="none";document.getElementById("laporanPengeluaranIsi").style.display="block";renderLaporanPengeluaran();
+    document.getElementById("laporanPengeluaranLoading").style.display="none";document.getElementById("laporanPengeluaranIsi").style.display="block";setPeriodeLaporanPengeluaran("bulan");
   }catch(e){const el=document.getElementById("laporanPengeluaranLoading");if(el)el.textContent="Laporan pengeluaran gagal dimuat: "+(e.message||e);console.error("Laporan pengeluaran:",e);}
 }
 function setPeriodeLaporanPengeluaran(mode){
@@ -1668,7 +1668,7 @@ function setPeriodeLaporanPengeluaran(mode){
   document.getElementById("laporanPengeluaranSampai").value=fmt(sampai);
   renderLaporanPengeluaran();
 }
-function resetFilterLaporanPengeluaran(){ document.getElementById("laporanPengeluaranFilter").value="SEMUA"; document.getElementById("laporanPengeluaranCari").value=""; document.getElementById("laporanPengeluaranMulai").value=""; document.getElementById("laporanPengeluaranSampai").value=""; renderLaporanPengeluaran(); }
+function resetFilterLaporanPengeluaran(){ document.getElementById("laporanPengeluaranFilter").value="SEMUA"; document.getElementById("laporanPengeluaranCari").value=""; setPeriodeLaporanPengeluaran("bulan"); }
 function renderLaporanPengeluaran(){
   const all=window.dataLaporanPengeluaran||[]; const filter=(document.getElementById("laporanPengeluaranFilter")?.value||"SEMUA").toUpperCase(); const cari=(document.getElementById("laporanPengeluaranCari")?.value||"").toLowerCase().trim(); const mulai=document.getElementById("laporanPengeluaranMulai")?.value||""; const sampai=document.getElementById("laporanPengeluaranSampai")?.value||"";
   const tanggalTidakValid=mulai&&sampai&&mulai>sampai;
