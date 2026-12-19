@@ -951,29 +951,11 @@ function normalisasiTransaksiArsipKeuangan(x,i){
   try{
     const active=String(window.dashboardKeuangan?.periode||document.getElementById("periode")?.textContent||"").trim();
     const received=money(window.dashboardKeuangan?.sppMasuk||0);
-
-    // Gunakan ringkasan resmi yang disediakan endpoint SPP/Keuangan terlebih dahulu.
-    // Endpoint ini juga dipakai oleh halaman laporan; jangan hanya mengandalkan
-    // hasil pemfilteran transaksi di sisi browser.
-    let ringkasan=null;
-    try{
-      const rr=await fetch(API_URL+"?action=getRingkasanKeuangan&_="+Date.now(),{cache:"no-store"});
-      if(!rr.ok)throw new Error("HTTP "+rr.status);
-      const rd=await rr.json();
-      if(rd&&rd.success!==false)ringkasan=rd;
-    }catch(e){console.warn("Ringkasan API belum tersedia, mencoba daftar transaksi:",e);}
-
-    let rows=[];
-    try{rows=await ambilPengeluaranBulanAktif();}
-    catch(e){console.warn("Daftar pengeluaran tidak terbaca:",e);}
-
+    // Hanya transaksi pada bulan aktif; abaikan ringkasan API yang bisa berisi akumulasi lintas bulan.
+    const rows=await ambilPengeluaranBulanAktif(active);
     const sppRows=rows.filter(t=>norm(t.sumber).includes("spp"));
     const totalSPP=sppRows.reduce((n,t)=>n+money(t.jumlah),0);
     const totalSemua=rows.reduce((n,t)=>n+money(t.jumlah),0);
-
-    const apiExpense=ringkasan&&(ringkasan.pengeluaranSPP??ringkasan.totalPengeluaranSPP??ringkasan.totalSPP);
-    const apiBalance=ringkasan&&(ringkasan.sisaSPP??ringkasan.saldoSPP??ringkasan.sisaDanaSPP);
-    const expense=(apiExpense!==undefined&&apiExpense!==null)?money(apiExpense):totalSPP;
     const transferKey=kunciBulanKeuangan(active);
     let transfer=0;
     try{
@@ -984,17 +966,15 @@ function normalisasiTransaksiArsipKeuangan(x,i){
       transfer=arr.filter(t=>kunciBulanKeuangan(t.periode??t.Periode??t.priode??"")===transferKey)
         .reduce((n,t)=>n+money(t.jumlah??t.Jumlah??t.nominal??0),0);
     }catch(e){console.warn("Transfer SPP belum terbaca:",e);}
-    const balance=(apiBalance!==undefined&&apiBalance!==null)
-      ?money(apiBalance)
-      :Math.max(0,received-expense-transfer);
-
+    const expense=totalSPP;
+    const balance=Math.max(0,received-expense-transfer);
     window.pengeluaranSPPDashboard=expense;
     window.totalPengeluaranDashboard=totalSemua;
     setValues(expense,balance,totalSemua,received);
     const eb=document.getElementById("expenseBar"),ib=document.getElementById("incomeBar"),max=Math.max(received,totalSemua,1);
     if(eb)eb.style.height=Math.max(8,Math.round(totalSemua/max*36))+"px";
     if(ib)ib.style.height=Math.max(8,Math.round(received/max*36))+"px";
-    console.log("Ringkasan SPP periode",active,{expense,balance,totalSemua,jumlahTransaksi:rows.length,ringkasanAPI:ringkasan,transaksi:rows});
+    console.log("Ringkasan SPP periode",active,{expense,balance,totalSemua,jumlahTransaksi:rows.length,transfer,transaksi:rows});
   }catch(e){
     console.error("loadRingkasan:",e);
     if(out)out.textContent="Data belum terbaca";
