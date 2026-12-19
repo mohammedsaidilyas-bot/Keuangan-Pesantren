@@ -851,6 +851,16 @@
     }
   }
 
+function kunciBulanKeuangan(value){
+  const raw=String(value??"").trim();
+  let m=raw.match(/^(\d{4})-(\d{1,2})$/);
+  if(m)return m[1]+"-"+String(Number(m[2])).padStart(2,"0");
+  const nama={"januari":1,"jan":1,"februari":2,"feb":2,"maret":3,"mar":3,"april":4,"apr":4,"mei":5,"may":5,"juni":6,"jun":6,"juli":7,"jul":7,"agustus":8,"agu":8,"agst":8,"aug":8,"september":9,"sep":9,"oktober":10,"okt":10,"oct":10,"november":11,"nov":11,"desember":12,"des":12,"dec":12};
+  m=raw.toLowerCase().match(/^([a-z]+)\s+(\d{4})$/);
+  if(m&&nama[m[1]])return m[2]+"-"+String(nama[m[1]]).padStart(2,"0");
+  return "";
+}
+
 function normalisasiTransaksiArsipKeuangan(x,i){
   let o=x?.data??x?.row??x?.values??x;
   if(o&&typeof o==="object"&&!Array.isArray(o)&&o.data&&typeof o.data==="object")o=o.data;
@@ -885,7 +895,7 @@ function normalisasiTransaksiArsipKeuangan(x,i){
     const active=String(window.dashboardKeuangan?.periode||document.getElementById("periode")?.textContent||"").trim(),months={"januari":0,"jan":0,"februari":1,"feb":1,"maret":2,"mar":2,"april":3,"apr":3,"mei":4,"may":4,"juni":5,"jun":5,"juli":6,"jul":6,"agustus":7,"agu":7,"aug":7,"september":8,"sep":8,"oktober":9,"okt":9,"oct":9,"november":10,"nov":10,"desember":11,"des":11,"dec":11},p=norm(active).split(/\s+/),month=months[p[0]],year=Number(p[1])||new Date().getFullYear();
     if(month===undefined)throw new Error("Periode tidak dikenali: "+active);
     // Gunakan arsip periode SPP sebagai sumber utama agar seluruh transaksi ikut dihitung.
-    const response=await fetch(API_URL+"?action=PK_getArchive&sheet=keuangan&month="+encodeURIComponent(active)+"&_="+Date.now(),{cache:"no-store"}),data=await response.json();
+    const monthKey=kunciBulanKeuangan(active);if(!monthKey)throw new Error("Format periode tidak dikenali: "+active);const response=await fetch(API_URL+"?action=PK_getArchive&sheet=keuangan&month="+encodeURIComponent(monthKey)+"&_="+Date.now(),{cache:"no-store"}),data=await response.json();
     if(!data.success||!Array.isArray(data.archive?.transaksi))throw new Error(data.message||"Arsip transaksi periode tidak tersedia");
     const rows=data.archive.transaksi.map(normalisasiTransaksiArsipKeuangan).filter(t=>{const jenis=norm(t.jenis);return jenis.includes("pengeluaran")||jenis.includes("belanja")||jenis==="expense";});
     const isSPP=t=>norm(t.sumber).includes("spp");
@@ -1700,7 +1710,7 @@ async function bukaLaporanPengeluaran(){
   try{
     // Ambil seluruh baris arsip periode aktif, bukan endpoint riwayat yang dibatasi.
     const active=String(window.dashboardKeuangan?.periode||document.getElementById("periode")?.textContent||"").trim();
-    const response=await fetch(API_URL+"?action=PK_getArchive&sheet=keuangan&month="+encodeURIComponent(active)+"&_="+Date.now(),{cache:"no-store"});
+    const monthKey=kunciBulanKeuangan(active);if(!monthKey)throw new Error("Format periode tidak dikenali: "+active);const response=await fetch(API_URL+"?action=PK_getArchive&sheet=keuangan&month="+encodeURIComponent(monthKey)+"&_="+Date.now(),{cache:"no-store"});
     const archive=await response.json();
     if(!archive.success||!Array.isArray(archive.archive?.transaksi))throw new Error(archive.message||"Arsip pengeluaran periode tidak tersedia");
     const normalized=archive.archive.transaksi.map(normalisasiTransaksiArsipKeuangan)
