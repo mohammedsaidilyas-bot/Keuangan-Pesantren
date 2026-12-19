@@ -697,12 +697,29 @@
 
     try {
 
-      const response = await fetch(
-        API_URL + "?action=getDashboardKeuangan&_=" + Date.now(),
-        { cache: "no-store" }
-      );
-
-      const data = await response.json();
+      // Batasi waktu tunggu API utama agar layar tidak berhenti di
+      // "Memuat data keuangan..." tanpa penjelasan.
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
+      let response, data;
+      try {
+        response = await fetch(
+          API_URL + "?action=getDashboardKeuangan&_=" + Date.now(),
+          { cache: "no-store", signal: controller.signal }
+        );
+        if (!response.ok) throw new Error("Server mengirim HTTP " + response.status);
+        data = await response.json();
+      } catch (apiError) {
+        if (apiError && apiError.name === "AbortError") {
+          throw new Error("Server Google Apps Script tidak merespons dalam 20 detik. Periksa URL/deployment Web App dan akses Google Apps Script.");
+        }
+        if (apiError instanceof SyntaxError) {
+          throw new Error("Respons server bukan JSON yang valid. Periksa deployment Web App Google Apps Script.");
+        }
+        throw apiError;
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       if (!data.success) {
 
