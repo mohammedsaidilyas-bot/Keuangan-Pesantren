@@ -1783,6 +1783,7 @@ async function bukaLaporanPengeluaran(){
     if(el)el.textContent="Laporan pengeluaran gagal dimuat: "+(e.message||e);
     console.error("Laporan pengeluaran:",e);
   }
+}
 function setPeriodeLaporanPengeluaran(mode){
   const now=new Date(); let mulai,sampai;
   if(mode==="bulan"){ mulai=new Date(now.getFullYear(),now.getMonth(),1); sampai=new Date(now.getFullYear(),now.getMonth()+1,0); }
