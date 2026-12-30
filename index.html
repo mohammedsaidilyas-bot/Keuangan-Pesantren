@@ -873,8 +873,11 @@ function kunciBulanKeuangan(value){
   let m=raw.match(/^(\d{4})-(\d{1,2})$/);
   if(m)return m[1]+"-"+String(Number(m[2])).padStart(2,"0");
   const nama={"januari":1,"jan":1,"februari":2,"feb":2,"maret":3,"mar":3,"april":4,"apr":4,"mei":5,"may":5,"juni":6,"jun":6,"juli":7,"jul":7,"agustus":8,"agu":8,"agst":8,"aug":8,"september":9,"sep":9,"oktober":10,"okt":10,"oct":10,"november":11,"nov":11,"desember":12,"des":12,"dec":12};
-  m=raw.toLowerCase().match(/^([a-z]+)\s+(\d{4})$/);
-  if(m&&nama[m[1]])return m[2]+"-"+String(nama[m[1]]).padStart(2,"0");
+  m=raw.toLowerCase().match(/^([a-z]+)(?:\s+(\d{4}))?$/);
+  if(m&&nama[m[1]]){
+    const year=Number(m[2]||new Date().getFullYear());
+    return year+"-"+String(nama[m[1]]).padStart(2,"0");
+  }
   return "";
 }
 
@@ -902,7 +905,10 @@ async function ambilPengeluaranBulanAktif(periodeOverride){
   return rows.filter(t=>{
     const dateKey=normMonth(t.tanggal??t.Tanggal??t.date??t.Date);
     const periodKey=normMonth(t.periode??t.Periode??t.priode??t.Bulan??"");
-    return dateKey?dateKey===key:periodKey===key;
+    // Kolom Periode adalah penentu utama laporan. Tanggal hanya dipakai
+    // jika transaksi tidak memiliki periode, agar transaksi bertanggal akhir
+    // bulan sebelumnya tetapi dicatat untuk periode Desember tetap terhitung.
+    return periodKey?periodKey===key:dateKey===key;
   }).map(t=>({
     tanggal:t.tanggal??t.Tanggal??t.date??t.Date??"",
     jenis:t.jenis??t.Jenis??t.tipe??t.Tipe??"pengeluaran",
